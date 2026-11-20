@@ -123,7 +123,7 @@ test('rotta: 200 con la stima per gli SKU richiesti', async () => {
   // Giornata calcolata, non una data scritta nel test: la rotta usa l'orologio
   // vero e il caso deve restare valido in qualunque giorno giri.
   assert.equal(body.dayKey, productionQueueDayKey(new Date()))
-  assert.deepEqual(body.requested, [{ sku: 'DBL-A4', format: 'a4' }])
+  assert.deepEqual(body.requested, [{ sku: 'DBL-A4', format: 'a4', quantity: 1, extraDays: 1 }])
   assert.equal(body.catalogState, 'ok')
 
   // La rotta e' pubblica: il dettaglio operativo non deve uscire.
@@ -132,16 +132,19 @@ test('rotta: 200 con la stima per gli SKU richiesti', async () => {
   }
 })
 
-test('rotta: 20 pezzi restano a +0, il 21esimo alza la stima', async () => {
+test('rotta: 19 in coda + 1 richiesto restano a +0, il 21esimo pezzo alza la stima', async () => {
   state.down = false
 
-  state.orders = [paidOrder('DBL-A4', 20)]
+  // Il cliente che chiede la stima aggiunge i PROPRI pezzi alla coda: la soglia
+  // dei 20 si misura su coda + richiesta, non sulla sola coda. 19 + 1 = 20 ->
+  // ancora dentro il giorno base; 20 + 1 = 21 -> +1.
+  state.orders = [paidOrder('DBL-A4', 19)]
   const twenty = await (await GET(request('?sku=DBL-A4'))).json() as Record<string, unknown>
   assert.equal(twenty.state, 'ok')
   assert.equal(twenty.extraDays, 0)
 
   resetProductionQueueReadCache()
-  state.orders = [paidOrder('DBL-A4', 21)]
+  state.orders = [paidOrder('DBL-A4', 20)]
   const twentyOne = await (await GET(request('?sku=DBL-A4'))).json() as Record<string, unknown>
   assert.equal(twentyOne.state, 'ok')
   assert.equal(twentyOne.extraDays, 1)
@@ -170,7 +173,7 @@ test('rotta: gli SKU ripetuti valgono una volta sola', async () => {
   const body = await (await GET(request('?sku=DBL-A4&sku=DBL-A4&sku=%20DBL-A4%20'))).json() as Record<string, unknown>
   assert.equal(body.state, 'ok')
   assert.equal(body.extraDays, 1)
-  assert.deepEqual(body.requested, [{ sku: 'DBL-A4', format: 'a4' }])
+  assert.deepEqual(body.requested, [{ sku: 'DBL-A4', format: 'a4', quantity: 1, extraDays: 1 }])
 })
 
 test('rotta: nessuno SKU -> 400 invalid_payload, senza chiamare il CMS', async () => {

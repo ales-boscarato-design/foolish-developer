@@ -23,6 +23,8 @@
  */
 import { cmsServiceSecret } from '@/lib/cms-service-secret'
 import {
+  addWorkingDays,
+  baseSkuOf,
   computeProductionEstimate,
   productionQueueDayKey,
   type ProductionQueueEstimate,
@@ -52,7 +54,6 @@ export const PRODUCTION_QUEUE_CACHE_TTL_MS = 60_000
 
 /** Un CMS che non risponde non deve appendere il render della pagina. */
 export const PRODUCTION_QUEUE_FETCH_TIMEOUT_MS = 5_000
-
 /** Tetto agli SKU richiedibili in una chiamata (carrello molto grande). */
 export const PRODUCTION_QUEUE_MAX_SKUS = 50
 
@@ -67,6 +68,8 @@ export interface ProductionQueueReaderDeps {
   secret?: string
   /** `false` disabilita la cache in memoria (test e prima esecuzione reale). */
   useCache?: boolean
+  /** Tetto di attesa per ogni lettura; il checkout lo abbassa (l'ordine e' pagato). */
+  fetchTimeoutMs?: number
 }
 
 /**
@@ -79,20 +82,49 @@ export interface ProductionQueueReadMetadata {
   ordersRead: number
 }
 
+/**
+ * La riga che il cliente sta ordinando, con i giorni che gli competono.
+ *
+ * `productionDays` e' il tempo base dichiarato dal prodotto nel catalogo CMS
+ * (`null` = il catalogo non lo dichiara). `days` e' la promessa di produzione di
+ * QUELLA riga: base + giorni di coda. `productionDaysAssumedZero` dice, senza
+ * nasconderlo, quali righe sono state stimate partendo da zero perche' il dato
+ * mancava.
+ */
+export interface ProductionEtaLine {
+  sku: string
+  format: string | null
+  quantity: number
+  productionDays: number | null
+  extraDays: number
+  days: number
+}
+
+export interface ProductionEtaSummary {
+  lines: ProductionEtaLine[]
+  /** Promessa del carrello: il massimo fra le righe, mai la somma. */
+  totalDays: number
+  /** Data promessa (giorni lavorativi italiani) della produzione. */
+  promisedProductionDate: string
+  /** SKU senza `productionDays` nel catalogo: la base e' stata assunta 0. */
+  productionDaysAssumedZero: string[]
+}
+
 export type ProductionQueueReadResult =
-  | (ProductionQueueOk & ProductionQueueReadMetadata)
+  | (ProductionQueueOk & ProductionQueueReadMetadata & ProductionEtaSummary)
   | ProductionQueueUnavailable
 
 /**
  * Proiezione pubblica: e' quello che esce dall'endpoint HTTP, raggiungibile da
  * chiunque (carrello e checkout sono client-side, prima del login).
  *
- * Fuori restano `loads`, `extraDaysByFormat`, `unknownSkus`, `unknownPieces`,
- * `excludedOrders` e i metadati di lettura: dicono quanto lavoro c'e' in
- * laboratorio oggi, quali SKU sono fuori catalogo e — soprattutto — quali numeri
- * d'ordine sono stati esclusi. Sono dati operativi, non del cliente che sta
- * chiedendo la propria stima; `excludedOrders` porterebbe numeri d'ordine di
- * terzi su una rotta pubblica.
+ * Fuori restano `unknownSkus`, `unknownPieces`, `excludedOrders`, `loads`,
+ * `extraDaysByFormat` e i metadati di lettura: dicono quali SKU sono fuori
+ * catalogo, quanto lavoro c'e' in laboratorio oggi e — soprattutto — quali
+ * numeri d'ordine sono stati esclusi. Sono dati operativi, non del cliente che
+ * sta chiedendo la propria stima; `excludedOrders` porterebbe numeri d'ordine di
+ * terzi su una rotta pubblica. Restano invece i giorni e la data promessa del
+ * SUO carrello, che sono esattamente cio' che deve leggere.
  */
 export type PublicProductionQueueEstimate =
   | {
@@ -101,6 +133,10 @@ export type PublicProductionQueueEstimate =
       computedAt: string
       batchSize: number
       extraDays: number
+      totalDays: number
+      promisedProductionDate: string
+      lines: ProductionEtaLine[]
+      productionDaysAssumedZero: string[]
       requested: ProductionQueueOk['requested']
       catalogState: ProductionQueueReadMetadata['catalogState']
     }
@@ -118,6 +154,10 @@ export function toPublicProductionQueueEstimate(
     computedAt: result.computedAt,
     batchSize: result.batchSize,
     extraDays: result.extraDays,
+    totalDays: result.totalDays,
+    promisedProductionDate: result.promisedProductionDate,
+    lines: result.lines,
+    productionDaysAssumedZero: result.productionDaysAssumedZero,
     requested: result.requested,
     catalogState: result.catalogState,
   }
@@ -129,6 +169,7 @@ interface CachedDay {
   orders: unknown[]
   products: unknown[] | null
   catalogState: 'ok' | 'unavailable'
+  productionDaysBySku: Record<string, number>
 }
 
 /**
@@ -172,6 +213,32 @@ export function parseQueueSkus(
   if (skus.length === 0) return { ok: false, detail: 'sku_missing' }
   if (skus.length > PRODUCTION_QUEUE_MAX_SKUS) return { ok: false, detail: 'too_many_skus' }
   return { ok: true, skus }
+}
+
+/** Tetto ai pezzi richiesti in una singola riga: oltre non e' un ordine, e' un payload rotto. */
+export const PRODUCTION_QUEUE_MAX_PIECES_PER_LINE = 100_000
+
+/**
+ * Quantita' richieste, allineate per posizione a `skus`.
+ *
+ * `undefined` = sola coda (nessun pezzo del cliente): e' la semantica dei test
+ * di contratto del lettore. La rotta HTTP non usa questo default — li' un
+ * cliente che non dichiara i pezzi viene letto come 1 per riga, il minimo
+ * acquistabile — cosi' nessun flusso cliente puo' descrivere una coda vuota.
+ */
+export function parseQueuePieces(
+  raw: unknown,
+  skuCount: number,
+): { ok: true; pieces: number[] } | { ok: false; detail: 'pieces_invalid' } {
+  if (raw === undefined || raw === null) return { ok: true, pieces: skuCount > 0 ? Array(skuCount).fill(0) : [] }
+  if (!Array.isArray(raw) || raw.length !== skuCount) return { ok: false, detail: 'pieces_invalid' }
+  const pieces: number[] = []
+  for (const candidate of raw) {
+    if (typeof candidate !== 'number' || !Number.isSafeInteger(candidate)) return { ok: false, detail: 'pieces_invalid' }
+    if (candidate < 1 || candidate > PRODUCTION_QUEUE_MAX_PIECES_PER_LINE) return { ok: false, detail: 'pieces_invalid' }
+    pieces.push(candidate)
+  }
+  return { ok: true, pieces }
 }
 
 function cmsBaseUrl(deps: ProductionQueueReaderDeps | undefined): string {
@@ -236,7 +303,11 @@ async function readCmsList(args: {
       // Il caching e' gestito qui (cache di processo), non dal data cache di
       // Next: cosi' una risposta d'errore non resta appesa per 60 secondi.
       cache: 'no-store',
-      signal: AbortSignal.timeout(PRODUCTION_QUEUE_FETCH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(
+        typeof args.deps?.fetchTimeoutMs === 'number' && args.deps.fetchTimeoutMs > 0
+          ? args.deps.fetchTimeoutMs
+          : PRODUCTION_QUEUE_FETCH_TIMEOUT_MS,
+      ),
     })
   } catch {
     // Niente dettaglio dell'eccezione: puo' contenere l'URL completo.
@@ -287,9 +358,41 @@ async function readCmsList(args: {
   return { ok: true, page: { docs, totalDocs, hasNextPage } }
 }
 
+interface CatalogRead {
+  products: unknown[] | null
+  catalogState: 'ok' | 'unavailable'
+  productionDaysBySku: Record<string, number>
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Indice `sku -> productionDays` del prodotto. Il tempo base e' dichiarato sul
+ * prodotto (`Products.productionDays`, condiviso dalle varianti), quindi si
+ * propaga su ogni SKU di variante. Un valore non valido non viene inventato:
+ * la riga resta senza base e il chiamante lo dichiara.
+ */
+function buildProductionDaysIndex(products: unknown[]): Record<string, number> {
+  const index: Record<string, number> = {}
+  for (const product of products) {
+    if (!isPlainRecord(product)) continue
+    const days = product.productionDays
+    if (typeof days !== 'number' || !Number.isFinite(days) || days < 0) continue
+    if (!Array.isArray(product.variants)) continue
+    for (const variant of product.variants) {
+      if (!isPlainRecord(variant)) continue
+      const sku = typeof variant.sku === 'string' ? variant.sku.trim() : ''
+      if (sku) index[sku] = days
+    }
+  }
+  return index
+}
+
 async function readCatalog(
   deps: ProductionQueueReaderDeps | undefined,
-): Promise<{ products: unknown[] | null; catalogState: 'ok' | 'unavailable' }> {
+): Promise<CatalogRead> {
   const read = await readCmsList({
     path: 'products',
     params: {
@@ -302,21 +405,28 @@ async function readCatalog(
     label: 'products',
   })
 
-  if (read.ok) return { products: read.page.docs, catalogState: 'ok' }
+  if (read.ok) {
+    return {
+      products: read.page.docs,
+      catalogState: 'ok',
+      productionDaysBySku: buildProductionDaysIndex(read.page.docs),
+    }
+  }
 
   // Un catalogo non leggibile non blocca la stima: senza indice ogni pezzo
   // finisce in `unknownPieces` e viene attribuito a ogni formato, quindi la
   // stima sale. E' prudente, ed e' l'unico ripiego ammesso dal contratto.
   console.warn('[production-queue] catalogo non leggibile, formato ignoto per ogni pezzo:', read.result.detail)
-  return { products: null, catalogState: 'unavailable' }
+  return { products: null, catalogState: 'unavailable', productionDaysBySku: {} }
 }
 
 /**
  * Stima per gli SKU richiesti (scheda prodotto: uno; carrello/checkout: tutte le
- * righe). Non solleva mai: ogni errore e' un `state: 'unavailable'` tipizzato.
+ * righe), con le quantita' che il cliente sta ordinando. Non solleva mai: ogni
+ * errore e' un `state: 'unavailable'` tipizzato.
  */
 export async function readProductionQueueEstimate(
-  args: { skus: unknown; deps?: ProductionQueueReaderDeps },
+  args: { skus: unknown; pieces?: unknown; deps?: ProductionQueueReaderDeps },
 ): Promise<ProductionQueueReadResult> {
   const parsed = parseQueueSkus(args.skus)
   if (!parsed.ok) {
@@ -326,6 +436,10 @@ export async function readProductionQueueEstimate(
     )
   }
   const { skus } = parsed
+
+  const parsedPieces = parseQueuePieces(args.pieces, skus.length)
+  if (!parsedPieces.ok) return unavailable('invalid_payload', parsedPieces.detail)
+  const { pieces } = parsedPieces
 
   const deps = args.deps
   const now = deps?.now instanceof Date && !Number.isNaN(deps.now.getTime())
@@ -363,6 +477,7 @@ export async function readProductionQueueEstimate(
       orders: ordersRead.page.docs,
       products: catalog.products,
       catalogState: catalog.catalogState,
+      productionDaysBySku: catalog.productionDaysBySku,
     }
     if (deps?.useCache !== false) cachedDay = snapshot
   }
@@ -372,14 +487,44 @@ export async function readProductionQueueEstimate(
     products: snapshot.products,
     now,
     skus,
+    pieces,
     ordersComplete: true,
   })
   if (estimate.state !== 'ok') return estimate
+
+  // Tempo base dal catalogo + giorni di coda della riga. Il catalogo non
+  // leggibile lascia `productionDays: null`: la base non si inventa.
+  const productionDaysAssumedZero: string[] = []
+  const lines: ProductionEtaLine[] = estimate.requested.map((line) => {
+    // Le righe pack registrano `<skuVariante>-pack-<id>`: la base sta sullo SKU
+    // di variante.
+    const productionDays = snapshot.productionDaysBySku[baseSkuOf(line.sku)]
+      ?? snapshot.productionDaysBySku[line.sku]
+      ?? null
+    if (productionDays === null) productionDaysAssumedZero.push(line.sku)
+    return {
+      sku: line.sku,
+      format: line.format,
+      quantity: line.quantity,
+      productionDays,
+      extraDays: line.extraDays,
+      days: (productionDays ?? 0) + line.extraDays,
+    }
+  })
+
+  // Il carrello misto promette il massimo, mai la somma: chi aspetta il formato
+  // piu' lento non aspetta due volte.
+  const totalDays = lines.reduce((max, line) => Math.max(max, line.days), 0)
+  const promisedProductionDate = addWorkingDays(estimate.dayKey, totalDays)
 
   return {
     ...estimate,
     catalogState: snapshot.catalogState,
     ordersWindowHours: PRODUCTION_QUEUE_ORDERS_WINDOW_HOURS,
     ordersRead: snapshot.orders.length,
+    lines,
+    totalDays,
+    promisedProductionDate,
+    productionDaysAssumedZero,
   }
 }

@@ -1,7 +1,10 @@
 # Coda di produzione dei fogli — contratto tecnico
 
-Stato: **contratto pronto per l'implementazione** (card `t_610dd5ff`, 20/11/2026).
-Base verificata: `origin/main` `a15d8452236bd2cbe908c094f351d71558a57a83`.
+Stato: **implementato e verificato nel repository** (catena `t_610dd5ff` → `t_a00e9c1a` →
+`t_fa44775e` → `t_8ee89efc`), nessun deploy. Il primo giro in produzione richiede comunque le
+verifiche elencate in §8.
+Base verificata: `origin/main` `a15d8452236bd2cbe908c094f351d71558a57a83` (contratto); questa
+consegna è costruita su `origin/main` `0bf0cee` e le suite sono state rieseguite su quella base.
 Implementazione di riferimento e prove: `storefront/src/lib/production-queue.ts`,
 `storefront/src/lib/production-queue.fixtures.json`, `storefront/src/lib/production-queue.test.ts`
 (20 test verdi, `npx tsx --test`; `tsc --strict --noEmit` sul modulo: 0 errori).
@@ -197,8 +200,45 @@ Regole d'uso obbligatorie per chi consuma la risposta:
    20/11/2026: con la formula precedente un carrello su uno SKU storico riceveva +0 anche con
    una giornata carica, cioè una promessa più corta della realtà.
 5. Al cliente **non** si mostra il contatore: solo il tempo di consegna risultante.
-6. La promessa va ricalcolata **server-side** al checkout e congelata in
-   `Orders.productionEtaDays`; il valore inviato dal client non è attendibile.
+6. La promessa va ricalcolata **server-side** al checkout e congelata
+   `Orders.productionEtaDays` **e** in `Orders.productionEtaSnapshot`; il valore inviato dal
+   client non è attendibile.
+
+### Stima mostrata e snapshot congelato (`storefront/src/lib/production-eta.ts`)
+
+`buildProductionEtaView` decide cosa leggere: `estimate` solo quando `state: 'ok'` e
+`catalogState: 'ok'`; in ogni altro caso `fallback`, con il tempo base dichiarato dal prodotto
+(solo se la pagina lo conosce) e la frase che la stima può variare. Nessuna data nel ripiego.
+
+`buildProductionEtaSnapshot` costruisce il record congelato e **congela soltanto** quando la
+stima è completa e i tempi base sono verificati dal catalogo. Negli altri casi scrive
+`state: 'unavailable'` con il motivo, `days: null`, `promisedDate: null`: nessun numero
+inventato su un ordine pagato.
+
+```ts
+interface ProductionEtaSnapshot {
+  version: 1
+  state: 'frozen' | 'unavailable'
+  days: number | null              // productionDays + extraDays della riga più lenta
+  promisedDate: string | null      // giorno lavorativo (lun-ven, festività italiane)
+  dayKey: string | null            // giornata di produzione Europe/Rome
+  batchSize: number                // 20
+  extraDays: number | null
+  computedAt: string
+  catalogState: 'ok' | 'unavailable' | 'unknown'
+  lines: Array<{ sku, format, quantity, productionDays, extraDays, days }>
+  productionDaysAssumedZero: string[]
+  reason: string | null
+}
+```
+
+L'immutabilità è imposta dal CMS, non dal chiamante: `cms/src/lib/order-production-eta.ts`
+(`freezeProductionEtaSnapshot`) è un hook `beforeChange` della collection `Orders` che, su ogni
+update, riporta il campo al valore già salvato. Payload, un PATCH manuale, un import o un job
+futuro non possono riscriverlo; il campo numerico storico `productionEtaDays` resta invece
+modificabile perché è il canale con cui Alfred aggiorna l'ETA corrente. La migration
+`20261201_120000_add_order_production_eta_snapshot` aggiunge la colonna `jsonb` (additiva,
+nullable, `down()` senza DROP: la promessa è l'unica copia di quel dato).
 
 ### Lettura CMS e endpoint (implementati in `t_a00e9c1a`)
 
@@ -272,6 +312,7 @@ Comandi:
 cd storefront
 npm run test:production-queue          # calcolo puro + fixture -> 22/22
 npm run test:production-queue-server   # lettore CMS + endpoint, stub HTTP su porta effimera -> 30/30
+npm run test:production-eta            # vista, ripiego, snapshot immutabile e flusso checkout -> 34/34
 ```
 
 Il lettore (`production-queue-service.test.ts`) copre la scala 19/20/21/40/41, la finestra del
@@ -301,9 +342,11 @@ richiesta malformata e CMS giù → `unavailable` senza `extraDays`.
    invece di sottostimare. È voluto, ma va monitorato.
 7. Weekend riportato al lunedì: se il laboratorio produce anche il sabato, la regola va
    rivista (oggi non è dichiarato da nessuna parte nel codice).
-8. Il ricalcolo al checkout, lo snapshot in `productionEtaDays`, l'uso nella scheda prodotto e
-   l'avviso «stima non disponibile» nelle cinque lingue **non sono in questo contratto**: sono
-   la card `t_fa44775e`. Qui ci sono calcolo, lettura CMS, gestione errori ed endpoint.
+8. Il ricalcolo al checkout, lo snapshot in `productionEtaSnapshot`, l'uso nella scheda
+   prodotto e l'avviso nelle cinque lingue sono implementati (`production-eta.ts`,
+   `components/ProductionEtaNote.tsx`, `stripe-orders.ts`, hook su `Orders`), ma **non** sono
+   stati provati contro il CMS di produzione né con un ordine reale: i test usano uno stub
+   HTTP e un catalogo sintetico.
 9. La cache del lettore è **di processo** (60 s): con più istanze non è condivisa e ogni
    istanza fa la propria lettura. Non è una cache CDN e non serve risposte stantie fra istanze.
 10. La lettura ordini non pagina: oltre 500 ordini in 96 ore la stima diventa `unavailable`
@@ -320,6 +363,7 @@ richiesta malformata e CMS giù → `unavailable` senza `extraDays`.
 | Fonte | Dice | Prevalenza |
 |---|---|---|
 | body card `t_610dd5ff` / `t_a00e9c1a` | azzeramento alle 06:00, `floor(n/20)` | **superate** |
+| card di verifica `t_8ee89efc` | confine 05:59/06:00, «soli ordini pagati», «i rimborsi escono dal conteggio» | **superate** dalle correzioni di Alessandro del 20/11/2026 (mezzanotte, inclusione prudente): erano testo generato prima delle decisioni, non una nuova decisione |
 | commento Alessandro 20/11/2026 | azzeramento a **mezzanotte** Europe/Rome, soglia inclusa, «dopo 20» | **in vigore** |
 | commento Alessandro 20/11/2026 | contano gli ordini **creati** nella giornata, rimborsi compresi, errore sempre prudente | **in vigore** |
 

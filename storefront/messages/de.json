@@ -4,6 +4,13 @@
     "text": "Black Friday — 20 % auf alles mit dem Code BLACK20 · bis Montag, 30. November",
     "note": "Rabatt berechnet auf den in den letzten 30 Tagen angewendeten Preis."
   },
+  "productionEta": {
+    "title": "Produktionszeit",
+    "estimate": "Deine Bestellung braucht {days} Werktage Produktion: fertig ab {date}.",
+    "fallbackWithBase": "Grundlegende Produktionszeit: {days} Werktage.",
+    "fallbackUnknown": "Die Produktionsschätzung ist derzeit nicht verfügbar.",
+    "fallbackWarning": "Die Schätzung kann abweichen: wir bestätigen sie nach dem Kauf."
+  },
   "nav": {
     "openMenu": "Menü öffnen",
     "closeMenu": "Menü schließen",

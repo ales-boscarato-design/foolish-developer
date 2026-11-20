@@ -11,6 +11,19 @@
  * Il modulo e' puro: non fa fetch, non legge env, non scrive. Il chiamante gli
  * passa gli ordini e il catalogo gia' letti dal CMS, cosi' i confini di tempo e
  * di stato sono verificabili con fixture.
+ *
+ * PEZZI DEL CLIENTE. La coda da sola dice quanto lavoro c'e' gia' oggi; la
+ * promessa che il cliente legge riguarda il SUO ordine, che a quel carico si
+ * aggiunge. Per questo `pieces` accompagna ogni SKU richiesto: con 20 A4 gia'
+ * in coda il 21esimo pezzo (il suo) slitta di un giorno, e mostrare +0 sarebbe
+ * una promessa piu' corta della realta'. Se `pieces` manca i pezzi richiesti
+ * valgono zero, cioe' si descrive la sola coda: e' la semantica dei test di
+ * contratto della coda, non quella dei flussi cliente (che passano sempre le
+ * quantita' vere).
+ *
+ * GIORNI LAVORATIVI. La data promessa si sposta di giorni lavorativi italiani
+ * (lun-ven, festivita' fisse e Lunedi' dell'Angelo) a partire dalla giornata di
+ * produzione: un sabato non e' un giorno in cui il laboratorio consegna.
  */
 
 /** Capacita' giornaliera per formato (decisione: 20 pezzi al giorno). */
@@ -53,6 +66,10 @@ export interface CatalogProductInput {
 export interface ProductionQueueRequested {
   sku: string
   format: SheetFormat | null
+  /** Pezzi che il cliente sta ordinando per questo SKU (0 = sola coda). */
+  quantity: number
+  /** Giorni aggiuntivi attribuiti a questa riga: coda + i suoi pezzi. */
+  extraDays: number
 }
 
 export interface ProductionQueueOk {
@@ -67,6 +84,8 @@ export interface ProductionQueueOk {
   extraDaysByFormat: Record<SheetFormat, number>
   /** Giorni da aggiungere alla promessa: il massimo fra i formati richiesti. */
   extraDays: number
+  /** Pezzi richiesti per formato (le righe senza formato stanno in `unknown`). */
+  requestedPiecesByFormat: Record<SheetFormat, number>
   requested: ProductionQueueRequested[]
   unknownSkus: string[]
   unknownPieces: number
@@ -129,6 +148,63 @@ export function productionQueueDayKey(instant: Date): string {
   if (weekday === 6) return shiftDayKey(dayKey, 2)
   if (weekday === 0) return shiftDayKey(dayKey, 1)
   return dayKey
+}
+
+/**
+ * Festivita' fisse italiane, come `MM-DD`. Stesso elenco del calcolo della
+ * consegna (`delivery-estimate.ts`): due calendari diversi per lo stesso
+ * laboratorio produrrebbero due date diverse per lo stesso ordine.
+ */
+const FIXED_ITALIAN_HOLIDAYS: readonly string[] = [
+  '01-01', '01-06', '04-25', '05-01', '06-02', '08-15', '11-01', '12-08', '12-25', '12-26',
+]
+
+/** Lunedi' dell'Angelo (il giorno dopo Pasqua), come `YYYY-MM-DD`. */
+export function easterMondayDayKey(year: number): string {
+  const a = year % 19
+  const b = Math.floor(year / 100)
+  const c = year % 100
+  const d = Math.floor(b / 4)
+  const e = b % 4
+  const f = Math.floor((b + 8) / 25)
+  const g = Math.floor((b - f + 1) / 3)
+  const h = (19 * a + b - d - g + 15) % 30
+  const i = Math.floor(c / 4)
+  const k = c % 4
+  const l = (32 + 2 * e + 2 * i - h - k) % 7
+  const m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const month = Math.floor((h + l - 7 * m + 114) / 31)
+  const day = ((h + l - 7 * m + 114) % 31) + 1
+  // Pasqua + 1 giorno, costruita in UTC per non dipendere dal fuso della macchina.
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10)
+}
+
+/** Vero se il laboratorio lavora in quella giornata: lun-ven, senza festivita'. */
+export function isItalianWorkingDay(dayKey: string): boolean {
+  const weekday = weekdayOfDayKey(dayKey)
+  if (weekday === 0 || weekday === 6) return false
+  if (FIXED_ITALIAN_HOLIDAYS.includes(dayKey.slice(5))) return false
+  if (dayKey === easterMondayDayKey(Number(dayKey.slice(0, 4)))) return false
+  return true
+}
+
+/**
+ * Data promessa: `days` giorni lavorativi dopo la giornata di produzione. Se la
+ * giornata di partenza non e' lavorativa (festivita' infrasettimanale) si parte
+ * dal primo giorno lavorativo successivo, cosi' la data promessa non cade mai in
+ * un giorno in cui non si consegna. Input negativi o non interi sono un errore
+ * del chiamante: meglio un'eccezione che una data silenziosamente sbagliata.
+ */
+export function addWorkingDays(dayKey: string, days: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) throw new Error(`dayKey non valido: ${dayKey}`)
+  if (!Number.isSafeInteger(days) || days < 0) throw new Error(`giorni non validi: ${days}`)
+  let cursor = dayKey
+  while (!isItalianWorkingDay(cursor)) cursor = shiftDayKey(cursor, 1)
+  for (let remaining = days; remaining > 0; remaining -= 1) {
+    cursor = shiftDayKey(cursor, 1)
+    while (!isItalianWorkingDay(cursor)) cursor = shiftDayKey(cursor, 1)
+  }
+  return cursor
 }
 
 const PACK_SEPARATOR = '-pack-'
@@ -275,13 +351,37 @@ function collectDayLoads(args: {
   return { dayKey, loads, unknownSkus, unknownPieces, excludedOrders }
 }
 
-function requestedFormats(skus: unknown, index: Map<string, SheetFormat | null>): ProductionQueueRequested[] | null {
+function requestedLines(
+  skus: unknown,
+  pieces: unknown,
+  index: Map<string, SheetFormat | null>,
+): Array<{ sku: string; format: SheetFormat | null; quantity: number }> | null {
   if (skus === undefined) return []
   if (!Array.isArray(skus)) return null
-  const requested: ProductionQueueRequested[] = []
-  for (const candidate of skus) {
+
+  let quantities: number[]
+  if (pieces === undefined) {
+    // Sola coda: nessun pezzo del cliente. Semantica dei test di contratto.
+    quantities = skus.map(() => 0)
+  } else {
+    if (!Array.isArray(pieces) || pieces.length !== skus.length) return null
+    quantities = []
+    for (const candidate of pieces) {
+      if (typeof candidate !== 'number' || !Number.isSafeInteger(candidate) || candidate < 0) return null
+      quantities.push(candidate)
+    }
+  }
+
+  const requested: Array<{ sku: string; format: SheetFormat | null; quantity: number }> = []
+  for (let position = 0; position < skus.length; position += 1) {
+    const candidate = skus[position]
     if (typeof candidate !== 'string' || !candidate.trim()) return null
-    requested.push({ sku: candidate.trim(), format: index.get(baseSkuOf(candidate)) ?? null })
+    const sku = candidate.trim()
+    requested.push({
+      sku,
+      format: index.get(baseSkuOf(sku)) ?? null,
+      quantity: quantities[position]!,
+    })
   }
   return requested
 }
@@ -296,6 +396,7 @@ export function computeProductionEstimate(args: {
   products: unknown
   now: Date
   skus?: unknown
+  pieces?: unknown
   ordersComplete?: boolean
 }): ProductionQueueEstimate {
   if (!(args.now instanceof Date) || Number.isNaN(args.now.getTime())) {
@@ -309,30 +410,44 @@ export function computeProductionEstimate(args: {
   }
 
   const index = buildFormatIndex(Array.isArray(args.products) ? (args.products as CatalogProductInput[]) : null)
-  const requested = requestedFormats(args.skus, index)
-  if (requested === null) {
+  const lines = requestedLines(args.skus, args.pieces, index)
+  if (lines === null) {
     return { state: 'unavailable', reason: 'invalid_payload', detail: 'skus_invalid' }
   }
   // Senza SKU non c'e' formato da stimare: restituire `ok` con `extraDays: 0`
   // sarebbe la stima piu' ottimistica possibile, ed e' la trappola che si apre
   // dimenticando l'argomento in un nuovo consumatore (es. il congelamento al
   // checkout). Fail-closed.
-  if (requested.length === 0) {
+  if (lines.length === 0) {
     return { state: 'unavailable', reason: 'invalid_payload', detail: 'skus_missing' }
   }
 
   const collected = collectDayLoads({ orders: args.orders, index, now: args.now })
   if ('state' in collected) return collected
 
-  const formats = new Set<SheetFormat>(Object.keys(collected.loads))
-  for (const item of requested) {
-    if (item.format !== null) formats.add(item.format)
+  const requestedPiecesByFormat: Record<SheetFormat, number> = {}
+  let requestedUnknownPieces = 0
+  for (const line of lines) {
+    const bucket = line.format ?? 'unknown'
+    requestedPiecesByFormat[bucket] = (requestedPiecesByFormat[bucket] ?? 0) + line.quantity
+    if (line.format === null) requestedUnknownPieces += line.quantity
   }
-  if (collected.unknownPieces > 0) formats.add('unknown')
 
+  const formats = new Set<SheetFormat>(Object.keys(collected.loads))
+  for (const line of lines) {
+    if (line.format !== null) formats.add(line.format)
+  }
+  if (collected.unknownPieces > 0 || requestedUnknownPieces > 0) formats.add('unknown')
+
+  // Carico proiettato: quello che l'ordine del cliente trova davanti a se'.
+  // I pezzi a formato ignoto — della coda e della richiesta — si attribuiscono a
+  // ogni formato (non sappiamo dove finiranno: mai una stima piu' corta).
   const loads: Record<SheetFormat, number> = {}
   for (const format of formats) {
-    loads[format] = (collected.loads[format] ?? 0) + collected.unknownPieces
+    loads[format] = (collected.loads[format] ?? 0)
+      + collected.unknownPieces
+      + (requestedPiecesByFormat[format] ?? 0)
+      + requestedUnknownPieces
   }
 
   const extraDaysByFormat: Record<SheetFormat, number> = {}
@@ -344,17 +459,19 @@ export function computeProductionEstimate(args: {
   // della giornata: la stima prudente e' il massimo carico del giorno, non 0.
   // Con 0 la promessa sarebbe piu' corta della realta' proprio nel caso in cui
   // non sappiamo dove finira' il pezzo.
-  let unknownFormatExtraDays = extraDaysForPieces(collected.unknownPieces)
+  let unknownFormatExtraDays = extraDaysForPieces(collected.unknownPieces + requestedUnknownPieces)
   for (const pieces of Object.values(extraDaysByFormat)) {
     unknownFormatExtraDays = Math.max(unknownFormatExtraDays, pieces)
   }
 
+  const requested: ProductionQueueRequested[] = []
   let extraDays = 0
-  for (const item of requested) {
-    const itemExtraDays = item.format === null
+  for (const line of lines) {
+    const lineExtraDays = line.format === null
       ? unknownFormatExtraDays
-      : extraDaysForPieces(loads[item.format] ?? collected.unknownPieces)
-    extraDays = Math.max(extraDays, itemExtraDays)
+      : (extraDaysByFormat[line.format] ?? 0)
+    requested.push({ ...line, extraDays: lineExtraDays })
+    extraDays = Math.max(extraDays, lineExtraDays)
   }
 
   return {
@@ -365,6 +482,7 @@ export function computeProductionEstimate(args: {
     loads,
     extraDaysByFormat,
     extraDays,
+    requestedPiecesByFormat,
     requested,
     unknownSkus: [...collected.unknownSkus].sort(),
     unknownPieces: collected.unknownPieces,
