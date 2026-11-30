@@ -103,6 +103,7 @@ jobs:
           npm run test:reorder-orders --silent
           npm run test:emails --silent
           npm run test:catalog --silent
+          npm run test:infinity --silent
           npm run test:legacy-slugs --silent
           npm run test:proxy --silent
           npm run test:promo --silent
