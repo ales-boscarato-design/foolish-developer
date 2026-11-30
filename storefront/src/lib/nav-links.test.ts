@@ -102,9 +102,11 @@ test('Nav.tsx disegna la lista decisa qui e non una lista propria', () => {
   const nav = sourceOf('src/components/Nav.tsx')
   assert.match(nav, /navLinksFor\(locale\)/, 'Nav deve derivare le voci da navLinksFor(locale)')
   assert.match(nav, /useLocale\(\)/, 'Nav deve conoscere la lingua corrente')
+  // Divieto sul token, non su una forma: un `<Link href="/infinity">` scritto a mano accanto
+  // alla mappa passerebbe una regex su `href: '/infinity'` e lascerebbe il menu con due voci.
   assert.ok(
-    !/href:\s*'\/infinity'/.test(nav),
-    'la voce INFINITY non va duplicata dentro il componente: la decide nav-links.ts',
+    !nav.includes('/infinity'),
+    'Nav.tsx non deve contenere il percorso /infinity: la voce la decide solo nav-links.ts',
   )
 })
 
