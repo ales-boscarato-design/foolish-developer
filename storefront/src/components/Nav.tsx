@@ -10,12 +10,7 @@ import { Link, usePathname, useRouter } from '@/i18n/navigation'
 import NextLink from 'next/link'
 import { useLocale } from 'next-intl'
 import { routing } from '@/i18n/routing'
-
-const links = [
-  { href: '/tattoo' as const, labelKey: 'tattoo' as const, accent: false },
-  { href: '/pmu' as const, labelKey: 'pmu' as const, accent: false },
-  { href: '/laboratorio' as const, labelKey: 'laboratorio' as const, accent: false },
-]
+import { navLinksFor } from '@/lib/nav-links'
 
 const LOCALE_LABELS: Record<string, string> = {
   it: 'IT', en: 'EN', fr: 'FR', es: 'ES', de: 'DE',
@@ -59,6 +54,8 @@ interface NavProps {
 export function Nav({ hasLimitedProducts = true }: NavProps) {
   const t = useTranslations('nav')
   const pathname = usePathname()
+  const locale = useLocale()
+  const navLinks = navLinksFor(locale)
   const itemCount = useCart((s) => s.itemCount())
   const [open, setOpen] = useState(false)
 
@@ -118,7 +115,7 @@ export function Nav({ hasLimitedProducts = true }: NavProps) {
 
           {/* Desktop nav */}
           <nav className="hidden md:flex items-center gap-6 text-sm">
-            {links.map((l, i) => (
+            {navLinks.map((l, i) => (
               <motion.div
                 key={l.href}
                 initial={{ opacity: 0, y: -8 }}
@@ -140,7 +137,7 @@ export function Nav({ hasLimitedProducts = true }: NavProps) {
             <motion.div
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.25 + links.length * 0.08, duration: 0.4, ease: 'easeOut' }}
+              transition={{ delay: 0.25 + navLinks.length * 0.08, duration: 0.4, ease: 'easeOut' }}
             >
               <NextLink
                 href="/account"
@@ -153,7 +150,7 @@ export function Nav({ hasLimitedProducts = true }: NavProps) {
               <motion.div
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.25 + links.length * 0.08, duration: 0.4, ease: 'easeOut' }}
+                transition={{ delay: 0.25 + navLinks.length * 0.08, duration: 0.4, ease: 'easeOut' }}
               >
                 <Link
                   href="/limited"
@@ -209,7 +206,7 @@ export function Nav({ hasLimitedProducts = true }: NavProps) {
             borderColor: 'var(--border)',
           }}
         >
-          {links.map((l) => (
+          {navLinks.map((l) => (
             <Link
               key={l.href}
               href={l.href}
