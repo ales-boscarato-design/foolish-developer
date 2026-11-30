@@ -8,6 +8,12 @@
  *   EU        14,99 EUR → gratis sopra 150 EUR     (tariffa corriere)
  *   EXTRA_EU  costo sdoganato (landed cost)        (mai sotto il costo stimato)
  *
+ * Dentro la zona EU il prezzo puo' essere dedicato per paese: da Malta e Cipro
+ * il corriere costa piu' della tariffa, e da li' si applica
+ * `COUNTRY_SHIPPING_COST_OVERRIDES` (MT 24,49 · CY 32,79, misura Packlink
+ * 30/11/2026 + 4,00 EUR decisi da Alessandro). La soglia di gratuita resta
+ * quella della zona.
+ *
  * Il canale rivenditori (pacchetto `b2b/`) applica le stesse tariffe e le stesse
  * soglie per IT e EU, in un file proprio (`b2b/src/lib/shipping.ts`, allineato a
  * queste soglie il 12/11/2026): i due pacchetti non si importano a vicenda,
@@ -82,9 +88,23 @@ export const EU_COUNTRIES = new Set([
   'NO','IS','LI','CH',
 ])
 
+/**
+ * Destinazioni che il checkout accetta. Da qui nasce il menu dei paesi
+ * (`checkout/page.tsx`) e da qui passa il rifiuto del preventivo
+ * (`api/spedizione/quote/route.ts`): un paese assente da questa lista non e'
+ * comprabile, qualunque sia la sua zona doganale.
+ *
+ * Fino al 30/11/2026 la lista era chiusa a 19 paesi e lasciava fuori 16 dei 27
+ * membri UE: un cliente greco non vedeva l'opzione al checkout. Alessandro ha
+ * deciso di aprire TUTTI i paesi UE che mancavano (GR, HU, CZ, RO, SK, SI, BG,
+ * HR, EE, FI, IE, LT, LU, LV, MT, CY) senza toccare gli extra-UE.
+ *
+ * L'ordine e' quello del menu: prima l'Unione (27), poi il resto.
+ */
 export const ALLOWED_SHIPPING_COUNTRIES = [
-  'IT','DE','FR','ES','NL','BE','AT','CH','PL','PT','SE','DK','NO',
-  'US','GB','CA','AU','JP','BR',
+  'IT','AT','BE','BG','CY','CZ','DE','DK','EE','ES','FI','FR','GR','HR',
+  'HU','IE','LT','LU','LV','MT','NL','PL','PT','RO','SE','SI','SK',
+  'CH','NO','US','GB','CA','AU','JP','BR',
 ] as const
 
 export type AllowedShippingCountry = typeof ALLOWED_SHIPPING_COUNTRIES[number]
@@ -746,10 +766,81 @@ interface FlatZoneConfig {
   freeAbove: number
 }
 
+/** Tariffa piatta con la zona che l'ha determinata (per i chiamanti che la mostrano). */
+export interface FlatShippingConfig extends FlatZoneConfig {
+  zone: 'IT' | 'EU'
+}
+
 /** Zone senza dogana: nessun cambiamento rispetto alla tariffa corriere. */
 export const FLAT_ZONE_CONFIG: Record<'IT' | 'EU', FlatZoneConfig> = {
   IT: { cost: 7.65, freeAbove: 60 },
   EU: { cost: 14.99, freeAbove: 150 },
+}
+
+/**
+ * Prezzo dedicato per un paese dentro una zona a tariffa piatta.
+ *
+ * Perche' esiste: la tariffa EU di 14,99 EUR copre le spedizioni che costano
+ * meno di 14,99, e non tutte le destinazioni UE stanno sotto. Misura Packlink
+ * del 30/11/2026 (collo 40x10x40, da Castelnuovo Don Bosco, 2 kg, a domicilio),
+ * costo del servizio per paese:
+ *
+ *   SI 8,32 · HU 9,76 · HR 10,23 · LU 11,54 · GR 13,94 · IE 13,94 · FI 13,94 ·
+ *   LT 14,20 · CZ 14,29 · RO 14,29 · SK 14,29 · BG 14,29 · EE 14,29 ·
+ *   LV 14,29 · MT 20,49 · CY 28,79   [EUR]
+ *
+ * Quattordici paesi stanno sotto (o pari a) 14,29 e restano nella zona EU a
+ * 14,99. Malta e Cipro no: a 14,99 sarebbero in perdita di 5,50 e 13,80 EUR a
+ * pacco. Regola di prezzo decisa da Alessandro (30/11/2026): costo del servizio
+ * a domicilio + 4,00 EUR di margine, arrotondato al centesimo.
+ *
+ *   MT 20,49 + 4,00 = 24,49
+ *   CY 28,79 + 4,00 = 32,79
+ *
+ * La mappa contiene SOLO il costo: la soglia di spedizione gratuita resta
+ * quella della zona (`freeAbove`), perche' e' una promessa commerciale distinta
+ * dal prezzo del trasporto e non cambia con la destinazione. Il punto aperto
+ * sulla soglia UE (150 EUR lasciano in perdita l'intero trasporto) non si tocca
+ * qui: e' una decisione separata, non un effetto di questa mappa.
+ *
+ * Se un giorno un altro paese UE supera i 14,99 di costo, si aggiunge QUI una
+ * riga con la sua misura: `calculateShipping`, `freeShippingRemaining`, il
+ * checkout e la pagina dei termini leggono tutti questa mappa, quindi non esiste
+ * un secondo posto dove il prezzo puo' divergere.
+ */
+export const COUNTRY_SHIPPING_COST_OVERRIDES: Partial<Record<AllowedShippingCountry, number>> = {
+  MT: 24.49,
+  CY: 32.79,
+}
+
+/**
+ * Tariffa di una destinazione senza dogana: la zona da' la regola, il paese puo'
+ * avere un prezzo dedicato. Unico punto in cui la mappa degli override viene
+ * consultata, cosi' `calculateShipping` e `freeShippingRemaining` non possono
+ * vedere due tariffe diverse per lo stesso paese.
+ *
+ * La zona la ricava la funzione dal paese (non la riceve dal chiamante): la
+ * pagina dei termini e il checkout non possono chiedere il prezzo di Malta
+ * dichiarando una zona diversa da quella che `getShippingZone` calcola.
+ *
+ * Extra-UE: qui non esiste una tariffa piatta — il prezzo e' il costo sdoganato
+ * (`calculateShipping`). Chiamarla su un paese extra-UE e' un errore del
+ * chiamante: meglio un errore esplicito che una tariffa europea applicata a una
+ * destinazione che paga dazi e IVA all'importazione.
+ */
+export function flatShippingFor(countryCode: string): FlatShippingConfig {
+  const zone = getShippingZone(countryCode)
+  if (zone === 'EXTRA_EU') {
+    throw new Error(`flatShippingFor non vale per una destinazione extra-UE: ${countryCode}`)
+  }
+  const zoneConfig = FLAT_ZONE_CONFIG[zone]
+  const country = String(countryCode ?? '').toUpperCase() as AllowedShippingCountry
+  const override = COUNTRY_SHIPPING_COST_OVERRIDES[country]
+  return {
+    zone,
+    cost: override === undefined ? zoneConfig.cost : override,
+    freeAbove: zoneConfig.freeAbove,
+  }
 }
 
 export function getShippingZone(countryCode: string): ShippingZone {
@@ -884,7 +975,7 @@ export function calculateShipping(
   const zone = getShippingZone(countryCode)
 
   if (zone === 'IT' || zone === 'EU') {
-    const { cost, freeAbove } = FLAT_ZONE_CONFIG[zone]
+    const { cost, freeAbove } = flatShippingFor(countryCode)
     const isFree = cartTotal >= freeAbove
     return {
       zone,
@@ -977,7 +1068,10 @@ export function shippingLabel(zone: ShippingZone): string {
 export function freeShippingRemaining(cartTotal: number, countryCode: string): number {
   const zone = getShippingZone(countryCode)
   if (zone === 'EXTRA_EU') return 0
-  const threshold = FLAT_ZONE_CONFIG[zone].freeAbove
+  // La soglia si legge dallo stesso oggetto che produce il prezzo: un paese con
+  // tariffa dedicata (MT/CY) resta con la soglia della zona, e il badge non puo'
+  // promettere una gratuita calcolata su una tariffa diversa da quella addebitata.
+  const threshold = flatShippingFor(countryCode).freeAbove
   return Math.max(0, threshold - cartTotal)
 }
 
