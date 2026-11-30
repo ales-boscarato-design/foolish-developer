@@ -3,6 +3,7 @@ import test from 'node:test'
 import type { CatalogProductFetcher } from './catalog'
 import type { ExtraEuShippingResolution } from './landed-cost'
 import { handleReorder, planReorder } from './reorder'
+import { readCheckoutItemsMetadata } from './checkout-items-metadata'
 
 const SESSION_EMAIL = 'cliente@example.test'
 
@@ -293,7 +294,10 @@ test('destinazione in preventivo (BR): spedizione_da_quotare prima della spedizi
   assert.equal(createCalls, 0)
 })
 
-test('7 righe distinte: ordine_troppo_grande, nessuna sessione', async () => {
+test('7 righe distinte: la sessione si crea e le righe restano tutte e sette', async () => {
+  // Con il formato a un solo valore sette righe andavano oltre i 500 caratteri e
+  // il riordino usciva con `ordine_troppo_grande`. Le righe corte di questo
+  // carrello ora stanno in un valore; con etichette lunghe viaggerebbero a blocchi.
   const skus = ['SKU-1', 'SKU-2', 'SKU-3', 'SKU-4', 'SKU-5', 'SKU-6', 'SKU-7']
   const sevenLineOrder = order({
     lineItems: skus.map((sku) => ({
@@ -311,6 +315,52 @@ test('7 righe distinte: ordine_troppo_grande, nessuna sessione', async () => {
     sessionEmail: SESSION_EMAIL,
     fetchProduct,
   })
+  assert.equal(plan.status, 'ok')
+  if (plan.status !== 'ok') return
+
+  const metadata = plan.sessionParams.metadata as Record<string, string>
+  const read = readCheckoutItemsMetadata({ metadata })
+  assert.equal(read.status, 'ok')
+  if (read.status !== 'ok') return
+  assert.deepEqual(read.items.map((item) => item.sku), skus)
+  assert.deepEqual(read.items.map((item) => item.price), skus.map(() => 12.5))
+
+  let createCalls = 0
+  const response = await handleReorder({
+    orderId: 'ORD-1',
+    sessionEmail: SESSION_EMAIL,
+    findOrder: async () => sevenLineOrder,
+    fetchProduct,
+    createCheckoutSession: async () => {
+      createCalls += 1
+      return { url: 'https://stripe.test/session' }
+    },
+  })
+  assert.equal(response.status, 200)
+  assert.equal(createCalls, 1)
+})
+
+test('troppe righe per una lettura completa da ogni lettore: ordine_troppo_grande, nessuna sessione', async () => {
+  // Il tetto non e' il numero di righe del prodotto: e' la dimensione della copia
+  // ridotta che i lettori della release precedente sanno leggere. Oltre quella
+  // soglia il riordino rifiuta invece di scrivere una sessione a meta'.
+  const skus = Array.from({ length: 30 }, (_, index) => `SKU-LUNGO-${String(index).padStart(3, '0')}-X`)
+  const hugeOrder = order({
+    lineItems: skus.map((sku) => ({
+      sku,
+      name: 'Foglio Test con nome lungo',
+      variantLabel: 'A4 — variante lunga',
+      quantity: 1,
+      unitPrice: 12.5,
+    })),
+  })
+  const fetchProduct = multiSkuFetcher(skus)
+
+  const plan = await planReorder({
+    order: hugeOrder,
+    sessionEmail: SESSION_EMAIL,
+    fetchProduct,
+  })
   assert.equal(plan.status, 'refused')
   if (plan.status === 'refused') {
     assert.equal(plan.code, 'ordine_troppo_grande')
@@ -322,7 +372,7 @@ test('7 righe distinte: ordine_troppo_grande, nessuna sessione', async () => {
   const response = await handleReorder({
     orderId: 'ORD-1',
     sessionEmail: SESSION_EMAIL,
-    findOrder: async () => sevenLineOrder,
+    findOrder: async () => hugeOrder,
     fetchProduct,
     createCheckoutSession: async () => {
       createCalls += 1

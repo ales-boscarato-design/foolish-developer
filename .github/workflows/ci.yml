@@ -97,6 +97,7 @@ jobs:
         working-directory: storefront
         run: |
           npm run test:orders --silent
+          npm run test:items-metadata --silent
           npm run test:order-ref --silent
           npm run test:webhook-stripe --silent
           npm run test:reorder --silent

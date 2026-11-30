@@ -273,6 +273,50 @@ function printfulRecipient(): Record<string, string | undefined> {
   return create.body.recipient
 }
 
+test('sessione con righe a blocchi: la stampa parte dalla riga merch nel secondo blocco', async () => {
+  // La riga merch sta nell'ULTIMO blocco: se la rotta leggesse solo il primo
+  // (o la copia ridotta di `items_json` senza le descrizioni) non stamperebbe
+  // nulla e l'ordine merch si perderebbe in silenzio.
+  await deliver({
+    metadata: {
+      items_json: JSON.stringify([
+        { sku: 'INF-3X2-LEG', qty: 1, price: 92 },
+        { sku: 'TS-A4', qty: 2, price: 23.9 },
+      ]),
+      items_json_format: 'chunks_v1',
+      items_json_chunks: '2',
+      items_json_1: JSON.stringify([
+        { sku: 'INF-3X2-LEG', qty: 1, name: 'FOOLISH INFINITY — Kit tela componibile', variantLabel: '3×2 · Legno chiaro', price: 92 },
+      ]),
+      items_json_2: JSON.stringify([
+        { sku: 'TS-A4', qty: 2, name: 'T-Sheet A4', variantLabel: 'A4', price: 23.9 },
+      ]),
+    },
+  })
+
+  const create = captured.find((entry) => entry.url === PRINTFUL_CREATE_URL && entry.method === 'POST')
+  assert.ok(create, "nessuna POST a Printful: l'ordine di stampa non e' stato creato")
+  assert.deepEqual(create.body?.items, [{ sync_variant_id: 4011, quantity: 2 }])
+})
+
+test('sessione con un blocco mancante: nessuna stampa parziale', async () => {
+  // Fail-closed: senza il secondo blocco la rotta non puo' sapere quali righe
+  // esistono. Risponde 200 (Stripe non deve ritentare) e NON crea un ordine di
+  // stampa con le sole righe del primo blocco.
+  await deliver({
+    metadata: {
+      items_json: JSON.stringify([{ sku: 'TS-A4', qty: 1, price: 23.9 }]),
+      items_json_format: 'chunks_v1',
+      items_json_chunks: '2',
+      items_json_1: JSON.stringify([
+        { sku: 'TS-A4', qty: 1, name: 'T-Sheet A4', variantLabel: 'A4', price: 23.9 },
+      ]),
+    },
+  })
+
+  assert.equal(captured.some((entry) => entry.url === PRINTFUL_CREATE_URL && entry.method === 'POST'), false)
+})
+
 test('sessione con SOLO collected_information: spedisce al nuovo indirizzo del checkout', async () => {
   await deliver({
     collected: {

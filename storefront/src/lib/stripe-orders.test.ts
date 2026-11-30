@@ -12,6 +12,7 @@ import {
   PROMO_TYPES,
   type OrderPersistenceResult,
 } from './stripe-orders'
+import { buildCheckoutMetadata } from './promo'
 
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
@@ -140,6 +141,103 @@ test('charged product prices keep the parser from treating a discount as shippin
       quantity: 1,
       unitPrice: 20,
     }])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('una sessione con le righe a blocchi crea l\'ordine con tutte le righe e gli importi giusti', async () => {
+  // Cinque righe Infinity: con il formato a un solo valore la sessione non si
+  // poteva nemmeno creare (577 caratteri alla quarta riga). Qui si parte dai
+  // metadata che scrive `buildCheckoutMetadata` e si pretende l'ordine completo.
+  const NAME = 'FOOLISH INFINITY — Kit tela componibile'
+  const charged = [
+    { sku: 'INF-3X2-LEG', qty: 1, name: NAME, variantLabel: '3×2 · Legno chiaro', price: 92, unitAmountCents: 9_200 },
+    { sku: 'INF-PELLA-BASE-AVO', qty: 1, name: NAME, variantLabel: 'Pelle Infinity con base · Bianco avorio', price: 14.5, unitAmountCents: 1_450 },
+    { sku: 'INF-BASE-RIC-AVO', qty: 1, name: NAME, variantLabel: 'Base di ricambio · Bianco avorio', price: 4, unitAmountCents: 400 },
+    { sku: 'INF-LATO-OGIVA-GRA', qty: 1, name: NAME, variantLabel: 'Lato Ogiva con fissaggi · Nero opaco', price: 2, unitAmountCents: 200 },
+    { sku: 'INF-ANGOLO-OGIVA-LEG', qty: 1, name: NAME, variantLabel: 'Angolo Ogiva · Legno chiaro', price: 2, unitAmountCents: 200 },
+  ]
+  const metadata = buildCheckoutMetadata({
+    orderRef: 'FOOLISH-CHUNKS-TEST',
+    customer: {
+      email: 'chunks@example.invalid',
+      firstName: 'Test',
+      lastName: 'Cliente',
+      name: 'Test Cliente',
+      country: 'IT',
+      address: 'Via Test 1',
+      city: 'Torino',
+      postalCode: '10100',
+      province: null,
+      phone: '+390000000000',
+      nameDerived: false,
+    },
+    chargedProductLines: charged,
+  })
+  assert.ok(metadata, 'la sessione a cinque righe deve essere rappresentabile')
+  assert.equal(metadata.items_json_format, 'chunks_v1')
+  assert.ok(Number(metadata.items_json_chunks) >= 2, 'cinque righe Infinity non stanno in un valore')
+
+  const originalFetch = globalThis.fetch
+  let createBody: Record<string, unknown> | null = null
+  globalThis.fetch = async (_input, init) => {
+    if (init?.method === 'POST') {
+      createBody = JSON.parse(String(init.body)) as Record<string, unknown>
+      return jsonResponse({ id: 606, orderNumber: 'FOOLISH-CHUNKS-TEST' }, 201)
+    }
+    return jsonResponse({ docs: [] })
+  }
+
+  try {
+    // Merce 114,50 + spedizione IT 7,65 = 122,15.
+    await createOrderInCMS(checkoutSession({ amount_total: 12_215, metadata }))
+    assert.ok(createBody, 'CMS create payload was not captured')
+    const persistedBody = createBody as Record<string, unknown>
+    assert.equal(persistedBody.total, 122.15)
+    assert.equal(persistedBody.shippingCost, 7.65)
+    assert.deepEqual(persistedBody.lineItems, charged.map((line) => ({
+      sku: line.sku,
+      name: line.name,
+      variantLabel: line.variantLabel,
+      quantity: line.qty,
+      unitPrice: line.price,
+    })))
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('un blocco mancante non produce righe parziali: l\'ordine resta visibile senza righe', async () => {
+  // Il webhook non deve mai inventare un ordine a meta': o tutte le righe, o
+  // nessuna (il riconciliatore lo segnala). Qui manca il secondo blocco.
+  const metadata: Record<string, string> = {
+    order_ref: 'FOOLISH-BROKEN-CHUNKS',
+    customer_name: 'Order Test',
+    customer_country: 'IT',
+    customer_address: 'Via Test 1|Torino|10100',
+    items_json: JSON.stringify([{ sku: 'INF-3X2-LEG', qty: 1, price: 92 }]),
+    items_json_format: 'chunks_v1',
+    items_json_chunks: '2',
+    items_json_1: JSON.stringify([{ sku: 'INF-3X2-LEG', qty: 1, name: 'Kit', variantLabel: 'A', price: 92 }]),
+  }
+
+  const originalFetch = globalThis.fetch
+  let createBody: Record<string, unknown> | null = null
+  globalThis.fetch = async (_input, init) => {
+    if (init?.method === 'POST') {
+      createBody = JSON.parse(String(init.body)) as Record<string, unknown>
+      return jsonResponse({ id: 607, orderNumber: 'FOOLISH-BROKEN-CHUNKS' }, 201)
+    }
+    return jsonResponse({ docs: [] })
+  }
+
+  try {
+    await createOrderInCMS(checkoutSession({ amount_total: 9_965, metadata }))
+    assert.ok(createBody)
+    const persistedBody = createBody as Record<string, unknown>
+    assert.deepEqual(persistedBody.lineItems, [])
+    assert.equal(persistedBody.shippingCost, 99.65)
   } finally {
     globalThis.fetch = originalFetch
   }

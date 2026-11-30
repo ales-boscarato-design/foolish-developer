@@ -5,6 +5,10 @@ import Stripe from 'stripe'
 import { notifyNanobot } from '@/lib/nanobot'
 import { ORDER_REF_PREFIX } from '@/lib/order-ref'
 import {
+  readCheckoutItemsMetadata,
+  type CheckoutItemsMetadataItem,
+} from '@/lib/checkout-items-metadata'
+import {
   resolvePrintfulShipping,
   type PrintfulRecipient,
   type ResolvedPrintfulShipping,
@@ -88,13 +92,7 @@ async function alertFulfillmentIssue(alert: FulfillmentAlert): Promise<void> {
   }
 }
 
-interface ParsedItem {
-  sku: string
-  qty: number
-  name: string
-  variantLabel: string
-  price: number
-}
+type ParsedItem = CheckoutItemsMetadataItem
 
 async function findPrintfulVariantForSku(sku: string): Promise<string | null> {
   const cmsUrl = process.env.PAYLOAD_PUBLIC_URL || 'https://cms-production-1e56.up.railway.app'
@@ -352,12 +350,14 @@ export async function POST(req: NextRequest) {
     try {
       const meta = session.metadata ?? {}
 
-      let parsedItems: ParsedItem[] = []
-      try {
-        parsedItems = JSON.parse(meta.items_json ?? '[]')
-      } catch {
+      // Lettura completa o niente: un blocco mancante non diventa "le righe che
+      // si leggono". Nessuna stampa partita e' un ordine merch da guardare, non
+      // un ordine a meta'.
+      const itemsMetadata = readCheckoutItemsMetadata(session)
+      if (itemsMetadata.status !== 'ok') {
         return NextResponse.json({ received: true })
       }
+      const parsedItems: ParsedItem[] = itemsMetadata.items
 
       const merchItems: Array<{ variantId: string; quantity: number }> = []
       // Gli SKU che finiscono davvero in stampa: servono all'avviso ("quali righe non

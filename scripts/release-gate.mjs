@@ -33,6 +33,10 @@ export const REQUIRED_FILES = [
 // scriverne una chiave, questi lettori degradano in silenzio (ordine senza nome,
 // righe senza SKU) invece di fallire.
 export const MONEY_PATH_READERS = [
+  // La lettura delle righe d'ordine e' in un modulo condiviso: scrittura a un
+  // valore o a blocchi, lettura unica. Se il checkout smettesse di scrivere una
+  // delle sue chiavi, l'ordine perderebbe righe in silenzio.
+  'storefront/src/lib/checkout-items-metadata.ts',
   'storefront/src/lib/stripe-orders.ts',
   'storefront/src/app/api/webhook/stripe/route.ts',
   'storefront/src/app/api/webhook/printful-fulfillment/route.ts',
