@@ -4,6 +4,7 @@ import {
   flatShippingCostEuros,
   freeShippingThresholdEuros,
 } from '@/lib/free-shipping-badge'
+import { flatShippingFor } from '@/lib/shipping'
 import { formatMoney, formatWholeMoney } from '@/lib/money'
 
 const BASE = 'https://thefoolishbutcher.com'
@@ -38,6 +39,13 @@ export default async function TerminiPage() {
       cost: formatMoney(locale, flatShippingCostEuros('EU')),
       amount: formatWholeMoney(locale, freeShippingThresholdEuros('EU')),
     },
+    // Malta e Cipro costano al corriere piu' della tariffa UE: il prezzo
+    // dedicato si legge dalla mappa degli override, non si scrive qui.
+    maltaCyprus: {
+      malta: formatMoney(locale, flatShippingFor('MT', 'EU').cost),
+      cyprus: formatMoney(locale, flatShippingFor('CY', 'EU').cost),
+      amount: formatWholeMoney(locale, freeShippingThresholdEuros('EU')),
+    },
   }
 
   return (
@@ -69,6 +77,7 @@ export default async function TerminiPage() {
         <ul className="list-disc pl-5 space-y-1">
           <li>{t('shippingRates.italy', shippingRates.italy)}</li>
           <li>{t('shippingRates.europe', shippingRates.europe)}</li>
+          <li>{t('shippingRates.maltaCyprus', shippingRates.maltaCyprus)}</li>
           <li>{t('shippingRates.extraEu')}</li>
         </ul>
       </section>

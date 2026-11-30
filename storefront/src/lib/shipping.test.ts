@@ -2,11 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   ALLOWED_SHIPPING_COUNTRIES,
+  COUNTRY_SHIPPING_COST_OVERRIDES,
   DDP_CAPABLE_CARRIER,
   DEFAULT_EXTRA_EU_PROFILE,
   DESTINATION_TAX_RULES,
+  EU_CUSTOMS_UNION,
   EXTRA_EU_MARGIN_RATE,
   EXTRA_EU_MINIMUM_SHIPPING,
+  FLAT_ZONE_CONFIG,
   GBP_PER_EUR,
   INSURANCE_RULE,
   LANDED_COST_COUNTRIES,
@@ -14,10 +17,12 @@ import {
   UNCALIBRATED_EXTRA_EU_POLICY,
   calculateLandedCost,
   calculateShipping,
+  flatShippingFor,
   freeShippingRemaining,
   getShippingZone,
   insurancePremium,
   insuranceRateForBase,
+  isAllowedShippingCountry,
   isFreeShippingPromoAllowed,
   shippingRequiresQuote,
   uncalibratedExtraEuProfile,
@@ -672,6 +677,136 @@ test('Italia e Unione Europea: tariffe piatte con le soglie della promessa', () 
   assert.equal(germany.freeAbove, 150)
   assert.equal(calculateShipping(150, 'DE').cost, 0)
   assert.equal(calculateShipping(300, 'DE').cost, 0)
+})
+
+/**
+ * I 16 paesi UE che la lista chiusa teneva fuori fino al 30/11/2026. Alessandro
+ * ha deciso di aprirli tutti: il cliente greco che non vedeva l'opzione al
+ * checkout e' il caso che ha aperto la card.
+ */
+const NEWLY_ALLOWED_EU = [
+  'GR', 'HU', 'CZ', 'RO', 'SK', 'SI', 'BG', 'HR',
+  'EE', 'FI', 'IE', 'LT', 'LU', 'LV', 'MT', 'CY',
+] as const
+
+/** Gli extra-UE che erano serviti prima e devono restare serviti. */
+const PRE_EXISTING_EXTRA_EU = ['CH', 'NO', 'US', 'GB', 'CA', 'AU', 'JP', 'BR'] as const
+
+test('le destinazioni ammesse sono i 27 paesi UE più gli 8 extra-UE di prima', () => {
+  // 1. Ognuno dei 16 nuovi si accetta, in maiuscolo (il checkout manda cosi').
+  for (const country of NEWLY_ALLOWED_EU) {
+    assert.equal(isAllowedShippingCountry(country), true, `${country}: destinazione non ammessa`)
+    assert.equal(getShippingZone(country), 'EU', `${country}: non e' in zona UE`)
+  }
+
+  // 2. I 27 membri UE sono TUTTI serviti, senza buchi: la lista non e' piu' un
+  //    sottoinsieme. `EU_CUSTOMS_UNION` non contiene IT perche' l'Italia ha una
+  //    zona sua (`IT`), quindi va contata a parte.
+  const euInList = ALLOWED_SHIPPING_COUNTRIES.filter((c) => c === 'IT' || EU_CUSTOMS_UNION.has(c))
+  assert.equal(euInList.length, 27, 'i paesi UE serviti devono essere 27')
+  assert.deepEqual([...euInList].sort(), [...EU_CUSTOMS_UNION, 'IT'].sort())
+
+  // 3. Gli extra-UE non si toccano: stessi 8 di prima, zona EXTRA_EU.
+  const extraEu = ALLOWED_SHIPPING_COUNTRIES.filter((c) => c !== 'IT' && !EU_CUSTOMS_UNION.has(c))
+  assert.deepEqual([...extraEu].sort(), [...PRE_EXISTING_EXTRA_EU].sort())
+  for (const country of PRE_EXISTING_EXTRA_EU) {
+    assert.equal(getShippingZone(country), 'EXTRA_EU', `${country}: zona cambiata`)
+  }
+
+  // 4. Nessun doppione: il menu del checkout non elenca un paese due volte.
+  assert.equal(ALLOWED_SHIPPING_COUNTRIES.length, 35)
+  assert.equal(new Set(ALLOWED_SHIPPING_COUNTRIES).size, 35)
+
+  // 5. Un paese fuori lista resta fuori: Islanda e Liechtenstein sono in
+  //    `EU_COUNTRIES` (abbonamento) ma non sono destinazioni di spedizione.
+  for (const outside of ['IS', 'LI', 'ZZ', 'XX', '']) {
+    assert.equal(isAllowedShippingCountry(outside), false, `${outside}: non deve essere ammesso`)
+  }
+})
+
+test('ogni destinazione ammessa ha un prezzo, o un preventivo esplicito senza prezzo inventato', () => {
+  for (const country of ALLOWED_SHIPPING_COUNTRIES) {
+    const rate = calculateShipping(20, country)
+    if (rate.requiresQuote) {
+      // Solo BR oggi: nessuna linea DDP, nessun prezzo incassato.
+      assert.equal(country, 'BR', `${country}: preventivo su una destinazione che ha un prezzo`)
+      assert.equal(rate.cost, 0, `${country}: un preventivo non incassa`)
+      assert.equal(rate.landedCost, null, `${country}: nessuna stima inventata`)
+      continue
+    }
+    assert.ok(rate.cost > 0, `${country}: spedizione a prezzo zero`)
+    assert.equal(rate.requiresQuote, false, `${country}: si quota una destinazione che ha un prezzo`)
+  }
+
+  // L'Unione non si quota mai a mano: tutti e 27 hanno un prezzo sul carrello.
+  for (const country of EU_CUSTOMS_UNION) {
+    assert.ok(calculateShipping(20, country).cost > 0, `${country}: paese UE senza prezzo`)
+  }
+  assert.equal(calculateShipping(20, 'BR').requiresQuote, true)
+})
+
+test('i 14 nuovi paesi sotto i 14,99 restano nella zona EU a 14,99 (GR compresa)', () => {
+  // Slovenia 8,32 · Ungheria 9,76 · Croazia 10,23 · Lussemburgo 11,54 ·
+  // Grecia 13,94 · Irlanda 13,94 · Finlandia 13,94 · Lituania 14,20 ·
+  // Cechia/Romania/Slovacchia/Bulgaria/Estonia/Lettonia 14,29: tutti sotto la
+  // tariffa, quindi nessun prezzo dedicato e la regola UE resta quella.
+  const flatEu = [
+    'SI', 'HU', 'HR', 'LU', 'GR', 'IE', 'FI', 'LT',
+    'CZ', 'RO', 'SK', 'BG', 'EE', 'LV',
+  ] as const
+
+  for (const country of flatEu) {
+    const rate = calculateShipping(20, country)
+    assert.equal(rate.zone, 'EU', `${country}: zona`)
+    assert.equal(rate.cost, FLAT_ZONE_CONFIG.EU.cost, `${country}: prezzo diverso dalla tariffa UE`)
+    assert.equal(rate.cost, 14.99, `${country}: la tariffa UE e' 14,99`)
+    assert.equal(rate.freeAbove, 150, `${country}: soglia di gratuita`)
+    assert.equal(rate.landedCost, null, `${country}: nessuno sdoganamento dentro l'UE`)
+    assert.equal(COUNTRY_SHIPPING_COST_OVERRIDES[country], undefined, `${country}: non ha un prezzo dedicato`)
+  }
+
+  // Confini della promessa, sulla Grecia: 149,99 paga, 150,00 e' gratuita.
+  assert.equal(calculateShipping(149.99, 'GR').cost, 14.99)
+  assert.equal(calculateShipping(150, 'GR').cost, 0)
+  assert.equal(freeShippingRemaining(20, 'GR'), 130)
+  assert.equal(freeShippingRemaining(150, 'GR'), 0)
+})
+
+test('Malta e Cipro pagano il costo del corriere + 4,00: prezzo dedicato, non la tariffa UE', () => {
+  // Misura Packlink 30/11/2026: MT 20,49 · CY 28,79 a domicilio (2 kg).
+  // Regola di Alessandro: costo + 4,00 EUR → 24,49 e 32,79.
+  assert.equal(COUNTRY_SHIPPING_COST_OVERRIDES.MT, 24.49)
+  assert.equal(COUNTRY_SHIPPING_COST_OVERRIDES.CY, 32.79)
+  // La mappa contiene SOLO queste due destinazioni: una tariffa inventata per
+  // un paese che non ha una misura e' esattamente cio' che non deve succedere.
+  assert.deepEqual(Object.keys(COUNTRY_SHIPPING_COST_OVERRIDES).sort(), ['CY', 'MT'])
+
+  const expected: Array<[string, number]> = [['MT', 24.49], ['CY', 32.79]]
+  for (const [country, price] of expected) {
+    const rate = calculateShipping(20, country)
+    assert.equal(rate.zone, 'EU', `${country}: zona`)
+    assert.equal(rate.cost, price, `${country}: prezzo addebitato`)
+    assert.ok(rate.cost > FLAT_ZONE_CONFIG.EU.cost, `${country}: a 14,99 sarebbe in perdita`)
+    assert.equal(rate.landedCost, null, `${country}: nessuno sdoganamento dentro l'UE`)
+    assert.equal(rate.requiresQuote, false, `${country}: si vende, non si quota`)
+    // La soglia di gratuita resta quella della zona: cambia il prezzo, non la
+    // promessa (il punto aperto sui 150 EUR e' una decisione separata).
+    assert.equal(rate.freeAbove, 150, `${country}: soglia di gratuita`)
+    assert.equal(calculateShipping(149.99, country).cost, price, `${country}: sotto soglia paga`)
+    assert.equal(calculateShipping(150, country).cost, 0, `${country}: sopra soglia e' gratuita`)
+    assert.equal(freeShippingRemaining(20, country), 130, `${country}: mancano 130 alla gratuita`)
+    // Lo stesso numero che vede il checkout esce dall'unico punto di lettura.
+    assert.equal(flatShippingFor(country, 'EU').cost, price)
+  }
+
+  // Un paese UE senza override legge la tariffa della zona, non quella di Malta.
+  assert.equal(flatShippingFor('GR', 'EU').cost, 14.99)
+  assert.equal(flatShippingFor('IT', 'IT').cost, 7.65)
+  // E l'override non tocca le altre zone: la Svizzera resta extra-UE col suo
+  // profilo misurato, l'Italia la sua tariffa.
+  assert.equal(calculateShipping(20, 'CH').zone, 'EXTRA_EU')
+  assert.equal(calculateShipping(20, 'CH').cost, EXTRA_EU_MINIMUM_SHIPPING)
+  assert.equal(calculateShipping(20, 'IT').cost, 7.65)
 })
 
 test('la barra della spedizione gratuita non esiste su extra-UE', () => {
