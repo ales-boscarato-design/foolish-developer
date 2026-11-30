@@ -33,7 +33,7 @@ async function main() {
     ...fields,
     active: false,
     unlisted: true,
-    ...(imageId ? { images: [{ image: imageId, alt: 'FOOLISH INFINITY — cornice Ogiva' }] } : {}),
+    ...(imageId ? { images: [{ image: /^\d+$/.test(imageId) ? Number(imageId) : imageId, alt: 'FOOLISH INFINITY — cornice Ogiva' }] } : {}),
   }
   const endpoint = target ? new URL(`/api/products/${encodeURIComponent(target.id)}`, url) : new URL('/api/products', url)
   const response = await fetch(endpoint, { method: target ? 'PATCH' : 'POST', headers, body: JSON.stringify(payload) })
