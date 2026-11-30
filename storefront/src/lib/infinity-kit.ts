@@ -30,9 +30,8 @@ export interface InfinitySelection {
   variant: ProductVariant | null
 }
 
-export function readInfinitySelection(product: Product, formatId: string, colorId: string): InfinitySelection {
-  const sku = infinityVariantSku(formatId, colorId)
-  const variant = sku ? product.variants.find(item => item.sku === sku) ?? null : null
+/** Unica lettura di una variante di catalogo: `readInfinitySelection` e il listino passano da qui. */
+function readVariantSelection(variant: ProductVariant | null, sku: string | null): InfinitySelection {
   if (!variant) return { state: 'missing', sku, priceCents: null, variant: null }
   const price = variant.price as unknown
   if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
@@ -45,10 +44,97 @@ export function readInfinitySelection(product: Product, formatId: string, colorI
   return { state: 'orderable', sku, priceCents, variant }
 }
 
+export function readInfinitySelection(product: Product, formatId: string, colorId: string): InfinitySelection {
+  const sku = infinityVariantSku(formatId, colorId)
+  return readVariantSelection(sku ? product.variants.find(item => item.sku === sku) ?? null : null, sku)
+}
+
 export function infinityFormatPrice(product: Product, formatId: string): { priceCents: number | null; consistent: boolean } {
   if (!INFINITY_FORMATS[formatId as InfinityFormatId]) return { priceCents: null, consistent: false }
   const values = Object.keys(INFINITY_COLORS).map(color => readInfinitySelection(product, formatId, color).priceCents)
   if (values.some(value => value === null)) return { priceCents: null, consistent: false }
   const first = values[0]!
   return { priceCents: values.every(value => value === first) ? first : null, consistent: values.every(value => value === first) }
+}
+
+export interface InfinityPriceRow {
+  id: InfinityFormatId
+  label: string
+  /** Prezzo del kit completo letto dal catalogo; `null` = il checkout non confermerebbe un prezzo unico. */
+  priceCents: number | null
+}
+
+/**
+ * Righe del listino «Kit completi»: stessa funzione del configuratore, nessun importo nel codice.
+ * Se i colori hanno prezzi diversi in CMS la riga resta senza prezzo (il configuratore mostra il
+ * prezzo reale della combinazione scelta) invece di attribuire un prezzo fisso che il checkout
+ * non riconoscerebbe.
+ */
+export function infinityPriceList(product: Product): InfinityPriceRow[] {
+  return Object.values(INFINITY_FORMATS).map(format => {
+    const { priceCents, consistent } = infinityFormatPrice(product, format.id)
+    return { id: format.id, label: format.note, priceCents: consistent ? priceCents : null }
+  })
+}
+
+/**
+ * Listino «Pelle e ricambi».
+ *
+ * La pelle Infinity con base e i ricambi sono varianti dello stesso prodotto di catalogo
+ * `foolish-infinity` che il configuratore legge dal CMS: prezzo e disponibilità del listino
+ * sono quindi gli stessi che il checkout rilegge, e un articolo entra in pagina solo quando
+ * il catalogo ha davvero lo SKU, un prezzo valido e uno stato acquistabile.
+ *
+ * STATO DEL CATALOGO: nessuna di queste varianti esiste ancora. Gli agganci in
+ * `INFINITY_PART_CATALOG` sono `null` e nessuno di questi valori è uno SKU produttivo:
+ * vanno scritti qui gli SKU che il CMS assegnerà quando i record saranno creati (vedi
+ * `storefront/docs/infinity-listino.md`). Fino ad allora il listino mostra il
+ * fallback senza prezzi; non si espongono importi approvati in attesa di record, né le righe
+ * «da confermare» dell'anteprima.
+ */
+export type InfinityPartId = 'skin' | 'base' | 'side' | 'corner' | 'clips'
+
+export interface InfinityPartDefinition {
+  id: InfinityPartId
+  label: string
+}
+
+export const INFINITY_PARTS: readonly InfinityPartDefinition[] = [
+  { id: 'skin', label: 'Pelle Infinity con base' },
+  { id: 'base', label: 'Base di ricambio' },
+  { id: 'side', label: 'Lato Ogiva con fissaggi' },
+  { id: 'corner', label: 'Angolo Ogiva' },
+  { id: 'clips', label: 'Fissaggi di ricambio' },
+]
+
+export type InfinityPartCatalog = Partial<Record<InfinityPartId, string | null>>
+
+export const INFINITY_PART_CATALOG: InfinityPartCatalog = {
+  skin: null,
+  base: null,
+  side: null,
+  corner: null,
+  clips: null,
+}
+
+export interface InfinityPartPrice {
+  id: InfinityPartId
+  label: string
+  sku: string
+  priceCents: number
+}
+
+export function infinityPartSelection(product: Product, partId: InfinityPartId, catalog: InfinityPartCatalog = INFINITY_PART_CATALOG): InfinitySelection {
+  const sku = catalog[partId] ?? null
+  if (!sku) return { state: 'missing', sku: null, priceCents: null, variant: null }
+  return readVariantSelection(product.variants.find(item => item.sku === sku) ?? null, sku)
+}
+
+/** Solo gli articoli pubblicabili: SKU di catalogo, prezzo valido e stato acquistabile. */
+export function infinityParts(product: Product, catalog: InfinityPartCatalog = INFINITY_PART_CATALOG): InfinityPartPrice[] {
+  return INFINITY_PARTS.flatMap(part => {
+    const selection = infinityPartSelection(product, part.id, catalog)
+    if (selection.state !== 'orderable' || selection.priceCents === null || !selection.sku) return []
+    return [{ id: part.id, label: part.label, sku: selection.sku, priceCents: selection.priceCents }]
+  })
 }

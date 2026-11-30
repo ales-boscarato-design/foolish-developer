@@ -12,12 +12,24 @@
   text-wrap: pretty;
 }
 
-.skin-macro img, .skin-joint img {
+.skin-joint img {
   display: block;
   width: 100%;
   height: auto;
 }
-.skin-macro figcaption, .skin-joint figcaption {
+.skin-matter {
+  width: min(100%, 360px);
+  justify-self: center;
+}
+.skin-matter video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 9 / 16;
+  background: var(--scene);
+}
+.skin-matter video:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.skin-matter figcaption, .skin-joint figcaption {
   margin-top: 7px;
   color: var(--muted);
   font-size: .78rem;
