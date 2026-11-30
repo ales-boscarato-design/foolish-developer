@@ -1,0 +1,78 @@
+.infinity-home-motion { display:block; }
+.infinity-home {
+  background:#080808;
+  color:#f0ede8;
+  border-bottom:1px solid #25211d;
+  padding:clamp(2rem,5vw,5rem) clamp(1.25rem,5vw,4.75rem);
+}
+.infinity-home-inner {
+  margin-inline:auto;
+  max-width:76rem;
+  display:grid;
+  grid-template-columns:minmax(0,.84fr) minmax(0,1.3fr);
+  gap:clamp(1rem,3vw,3rem);
+  align-items:center;
+}
+.infinity-home-copy { min-width:0; }
+.infinity-home-kicker {
+  color:#c8a97e;
+  margin:0 0 .95rem;
+  font-size:.72rem;
+  font-weight:650;
+  letter-spacing:.24em;
+}
+.infinity-home h2 {
+  margin:0;
+  font-family:var(--font-cormorant, Georgia),Georgia,serif;
+  font-weight:550;
+  font-size:clamp(2.2rem,4vw,4.6rem);
+  line-height:1;
+  letter-spacing:-.026em;
+}
+.infinity-home-description {
+  margin:1rem 0 1.15rem;
+  color:#c9bfb2;
+  font-size:clamp(.95rem,1.28vw,1.08rem);
+  line-height:1.55;
+  max-width:29ch;
+}
+.infinity-home-cta {
+  display:inline-flex;
+  gap:.85rem;
+  min-height:46px;
+  align-items:center;
+  color:#080808;
+  background:#c8a97e;
+  border:1px solid #c8a97e;
+  padding:.55rem .95rem;
+  font-size:.86rem;
+  font-weight:650;
+  text-decoration:none;
+}
+.infinity-home-cta:hover { background:#eed4ad; }
+.infinity-home-cta:focus-visible { outline:2px solid #f0ede8;outline-offset:4px; }
+.infinity-home-surface {
+  position:relative;
+  margin:0;
+  isolation:isolate;
+  aspect-ratio:8 / 5;
+  min-width:0;
+  background:#000;
+  overflow:hidden;
+}
+.infinity-home-surface img,.infinity-home-surface canvas {
+  display:block;
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  pointer-events:none;
+}
+.infinity-home-surface canvas { visibility:hidden; }
+.infinity-home[data-motion=live] canvas { visibility:visible; }
+@media (max-width:730px){
+  .infinity-home-inner {grid-template-columns:1fr;gap:1.4rem;}
+  .infinity-home-description {margin:.8rem 0 1rem;}
+}
+@media (prefers-reduced-motion:reduce){.infinity-home[data-motion=live] canvas{visibility:hidden;}}
