@@ -2,7 +2,7 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { getProductBySlug } from '@/lib/cms'
-import { INFINITY_DEFAULT_FINISH_ID, INFINITY_FINISHES, INFINITY_FORMATS, infinityFormatPrice, infinityParts, infinityPriceList } from '@/lib/infinity-kit'
+import { INFINITY_DEFAULT_FINISH_ID, INFINITY_FINISHES, INFINITY_FORMATS, infinityDeliveryPromise, infinityFormatPrice, infinityParts, infinityPriceList } from '@/lib/infinity-kit'
 import { formatMoneyCents } from '@/lib/money'
 import { AssemblyPlayer } from './AssemblyPlayer'
 import { FilmPlayer } from './FilmPlayer'
@@ -10,6 +10,7 @@ import { HeroScroll } from './HeroScroll'
 import { SkinTurn } from './SkinTurn'
 import { Stage3D } from './Stage3D'
 import { InfinityConfigurator } from './InfinityConfigurator'
+import { InfinityParts } from './InfinityParts'
 import './infinity-preview.css'
 import './skin-studio.css'
 import './ogiva-preview.css'
@@ -33,6 +34,7 @@ export default async function InfinityPage({ params }: { params: Promise<{ local
   const forms = Object.values(INFINITY_FORMATS).map(form => ({ ...form, price: infinityFormatPrice(product, form.id) }))
   const priceList = infinityPriceList(product)
   const parts = infinityParts(product)
+  const deliveryPromise = infinityDeliveryPromise(product)
   const finishes = Object.values(INFINITY_FINISHES)
   return <><div className="infinity-page">
     <main>
@@ -53,6 +55,7 @@ export default async function InfinityPage({ params }: { params: Promise<{ local
           <div className="stage" id="stage" data-mode="static">{forms.map(form => <figure key={form.id} className={`p-${form.id}`}>{finishes.map(finish => <img key={finish.id} className={`frame-render frame-${finish.id}`} loading="lazy" src={`${A}/${form.imageBase}-${finish.assetColor}.webp`} width={940} height={575} alt={`${form.cells} con cornice Ogiva: ${finish.label.toLowerCase()}${finish.assetIndicative ? ', immagine indicativa' : ''}`}/>)}<figcaption className="kit-caption"><span>{form.note}</span><span className="kit-price" id={`kit-price-${form.id}`}>Kit completo <strong>{form.price.consistent && form.price.priceCents !== null ? `${formatMoneyCents('it', form.price.priceCents)}€` : 'Prezzo non disponibile'}</strong></span></figcaption></figure>)}<div id="canvas" hidden tabIndex={0} aria-label="Modello 3D. Usa le frecce per ruotare la vista"/></div>
           <Stage3D/><InfinityConfigurator product={product} locale={locale}/>
         </fieldset><p className="caption">Le misure si riferiscono alla tela senza cornice. La finitura riguarda la cornice e le basi, non la pelle. Sul retro, le basi riprendono la finitura della cornice. Le tonalità dei render sono indicative: fanno fede i campioni fisici.</p>
+        {deliveryPromise && <p className="infinity-delivery-promise">{deliveryPromise}</p>}
         <section className="infinity-price-list" id="prezzi" aria-labelledby="prezzi-titolo" tabIndex={-1}>
           <h3 id="prezzi-titolo">Prezzi, dai kit ai ricambi</h3>
           <div className="infinity-price-columns">
@@ -67,7 +70,7 @@ export default async function InfinityPage({ params }: { params: Promise<{ local
               <h4>Pelle e ricambi</h4>
               <p>La pelle si vende con la sua base. La base sfusa è un ricambio. I fissaggi sono compresi nel prezzo del lato Ogiva.</p>
               {parts.length
-                ? <dl aria-label="Prezzi della pelle e dei ricambi">{parts.map(part => <div key={part.id}><dt>{part.label}</dt><dd>{formatMoneyCents('it', part.priceCents)}€</dd></div>)}</dl>
+                ? <InfinityParts product={product} parts={parts} locale={locale} />
                 : <p className="infinity-price-pending">Non ancora in vendita.</p>}
             </div>
           </div>

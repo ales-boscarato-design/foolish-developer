@@ -7,8 +7,10 @@ import {
   INFINITY_LEGACY_FINISHES,
   INFINITY_PARTS,
   INFINITY_PART_CATALOG,
+  infinityDeliveryPromise,
   infinityFormatPrice,
   infinityPartSelection,
+  infinityPartSku,
   infinityParts,
   infinityPriceList,
   infinityVariantSku,
@@ -119,31 +121,72 @@ test('i ricambi sono quattro e i fissaggi non sono una riga a parte', () => {
   assert.equal(INFINITY_PARTS.some(part => part.id === ('clips' as string)), false)
   assert.deepEqual(Object.keys(INFINITY_PART_CATALOG), ['skin', 'base', 'side', 'corner'])
   assert.match(INFINITY_PARTS.find(part => part.id === 'side')!.detail, /2 cassette, 2 perni e 2 chiavi inclusi/)
+  // Ogni pezzo ha una variante per finitura: una riga senza finitura non arriva al fulfillment.
+  const partSkus = (Object.keys(INFINITY_PART_CATALOG) as Array<keyof typeof INFINITY_PART_CATALOG>)
+    .flatMap(partId => finishes.map(finish => infinityPartSku(partId, finish.id)))
+  assert.equal(new Set(partSkus).size, 12)
+  assert.equal(partSkus.some(sku => !sku), false)
+  assert.equal(partSkus.some(sku => sku?.endsWith('-OSS')), false)
+  assert.deepEqual(
+    (Object.keys(INFINITY_PART_CATALOG) as Array<keyof typeof INFINITY_PART_CATALOG>).map(partId => infinityPartSku(partId, 'legno')),
+    ['INF-PELLA-BASE-LEG', 'INF-BASE-RIC-LEG', 'INF-LATO-OGIVA-LEG', 'INF-ANGOLO-OGIVA-LEG'],
+  )
+  // Il rosso ossido non genera uno SKU ricambio: non esiste un codice OSS riusato.
+  assert.equal(infinityPartSku('base', 'ossido'), null)
 })
 
 test('senza record di catalogo la pelle e i ricambi non hanno prezzo', () => {
   // Il prodotto di lancio contiene solo le 15 varianti dei kit: il mapping esiste ma il catalogo no.
   assert.deepEqual(infinityParts(infinityKitFixture), [])
   for (const part of INFINITY_PARTS) {
-    const selection = infinityPartSelection(infinityKitFixture, part.id)
-    assert.equal(selection.state, 'missing')
-    assert.equal(selection.priceCents, null)
-    assert.equal(selection.sku, INFINITY_PART_CATALOG[part.id])
+    for (const finish of finishes) {
+      const selection = infinityPartSelection(infinityKitFixture, part.id, finish.id)
+      assert.equal(selection.state, 'missing')
+      assert.equal(selection.priceCents, null)
+      assert.equal(selection.sku, infinityPartSku(part.id, finish.id))
+    }
   }
   // Nessun aggancio: nemmeno la pelle.
   assert.deepEqual(infinityParts(infinityKitFixture, {}), [])
 })
 
 test('pelle e ricambi entrano nel listino solo con SKU, prezzo approvato e stock acquistabile', () => {
+  const skus = (partId: keyof typeof INFINITY_PART_CATALOG) => Object.fromEntries(finishes.map(finish => [finish.id, infinityPartSku(partId, finish.id)]))
   assert.deepEqual(infinityParts(infinityPartsFixture), [
-    { id: 'skin', label: 'Pelle Infinity con base', detail: 'Una pelle con la sua base.', sku: INFINITY_PART_CATALOG.skin, priceCents: APPROVED_PART_PRICE_CENTS.skin },
-    { id: 'base', label: 'Base di ricambio', detail: 'Per una pelle già in uso.', sku: INFINITY_PART_CATALOG.base, priceCents: APPROVED_PART_PRICE_CENTS.base },
-    { id: 'side', label: 'Lato Ogiva con fissaggi', detail: '2 cassette, 2 perni e 2 chiavi inclusi.', sku: INFINITY_PART_CATALOG.side, priceCents: APPROVED_PART_PRICE_CENTS.side },
-    { id: 'corner', label: 'Angolo Ogiva', detail: 'Per chiudere il perimetro della cornice.', sku: INFINITY_PART_CATALOG.corner, priceCents: APPROVED_PART_PRICE_CENTS.corner },
+    { id: 'skin', label: 'Pelle Infinity con base', detail: 'Una pelle con la sua base.', skus: skus('skin'), priceCents: APPROVED_PART_PRICE_CENTS.skin },
+    { id: 'base', label: 'Base di ricambio', detail: 'Per una pelle già in uso.', skus: skus('base'), priceCents: APPROVED_PART_PRICE_CENTS.base },
+    { id: 'side', label: 'Lato Ogiva con fissaggi', detail: '2 cassette, 2 perni e 2 chiavi inclusi.', skus: skus('side'), priceCents: APPROVED_PART_PRICE_CENTS.side },
+    { id: 'corner', label: 'Angolo Ogiva', detail: 'Per chiudere il perimetro della cornice.', skus: skus('corner'), priceCents: APPROVED_PART_PRICE_CENTS.corner },
   ])
   assert.deepEqual(Object.values(APPROVED_PART_PRICE_CENTS), [1450, 400, 200, 200])
-  // La fixture di semina ha esattamente 15 kit + 4 ricambi: nessuna riga fissaggi.
-  assert.equal(infinityPartsFixture.variants.length, 19)
+  // La fixture di semina ha esattamente 15 kit + 12 ricambi (quattro pezzi × tre finiture): nessuna riga fissaggi.
+  assert.equal(infinityPartsFixture.variants.length, 27)
+})
+
+test('una finitura di un ricambio mancante o a prezzo diverso esclude la riga', () => {
+  // Il prezzo unico è una promessa: o vale per tutte e tre le finiture, o la riga non si mostra.
+  const withoutLegno = structuredClone(infinityPartsFixture)
+  withoutLegno.variants = withoutLegno.variants.filter(variant => variant.sku !== 'INF-BASE-RIC-LEG')
+  assert.deepEqual(infinityParts(withoutLegno).map(part => part.id), ['skin', 'side', 'corner'])
+
+  const divergent = structuredClone(infinityPartsFixture)
+  divergent.variants.find(variant => variant.sku === 'INF-BASE-RIC-AVO')!.price = 5
+  assert.deepEqual(infinityParts(divergent).map(part => part.id), ['skin', 'side', 'corner'])
+  // Ma la selezione della finitura continua a leggere il prezzo reale del catalogo.
+  assert.equal(infinityPartSelection(divergent, 'base', 'avorio').priceCents, 500)
+  assert.equal(infinityPartSelection(divergent, 'base', 'legno').priceCents, 400)
+})
+
+test('i tempi per l’Italia sono composti dai giorni del prodotto e dal margine del checkout', () => {
+  assert.equal(
+    infinityDeliveryPromise({ madeToOrder: true, productionDays: 2 }),
+    '2 giorni lavorativi di produzione + 2 giorni lavorativi stimati per la consegna in Italia. La data esatta si calcola al checkout in base alla destinazione.',
+  )
+  // Senza produzione su ordinazione o con giorni invalidi non si promette nulla.
+  assert.equal(infinityDeliveryPromise({ madeToOrder: false, productionDays: 2 }), null)
+  assert.equal(infinityDeliveryPromise({ madeToOrder: true }), null)
+  assert.equal(infinityDeliveryPromise({ madeToOrder: true, productionDays: 0 }), null)
+  assert.equal(infinityDeliveryPromise({ madeToOrder: true, productionDays: 2.5 }), null)
 })
 
 test('ricambi senza prezzo, esauriti o con prezzo malformato non sono esposti', () => {
@@ -151,13 +194,19 @@ test('ricambi senza prezzo, esauriti o con prezzo malformato non sono esposti', 
     sku, label: sku, price: price as number, stockStatus, validCombinations: [],
   })
   const base = structuredClone(infinityPartsFixture)
-  const withoutBase = { ...base, variants: base.variants.filter(variant => variant.sku !== INFINITY_PART_CATALOG.base) }
+  const baseSkus = finishes.map(finish => infinityPartSku('base', finish.id)!)
+  const withoutBase = { ...base, variants: base.variants.filter(variant => !baseSkus.includes(variant.sku)) }
   const withParts = (extra: ProductVariant[]): Product => ({ ...structuredClone(withoutBase), variants: [...withoutBase.variants, ...extra] })
   const ids = (product: Product) => infinityParts(product).map(part => part.id)
+  // Una sola finitura rotta basta a togliere la riga: il prezzo unico non è più vero.
+  const brokenOne = (price: unknown, stockStatus: ProductVariant['stockStatus']) => [
+    ...baseSkus.slice(0, 2).map(sku => variant(sku, 4, 'available')),
+    variant(baseSkus[2]!, price, stockStatus),
+  ]
 
-  assert.deepEqual(ids(withParts([variant(INFINITY_PART_CATALOG.base!, null, 'available')])), ['skin', 'side', 'corner'])
-  assert.deepEqual(ids(withParts([variant(INFINITY_PART_CATALOG.base!, 4, 'unavailable')])), ['skin', 'side', 'corner'])
-  assert.deepEqual(ids(withParts([variant(INFINITY_PART_CATALOG.base!, '4,00', 'available')])), ['skin', 'side', 'corner'])
+  assert.deepEqual(ids(withParts(brokenOne(null, 'available'))), ['skin', 'side', 'corner'])
+  assert.deepEqual(ids(withParts(brokenOne(4, 'unavailable'))), ['skin', 'side', 'corner'])
+  assert.deepEqual(ids(withParts(brokenOne('4,00', 'available'))), ['skin', 'side', 'corner'])
   // Se il prodotto è esaurito per intero il listino ricambi resta vuoto, non mostra prezzi "da confermare".
   const soldOut = structuredClone(infinityPartsFixture)
   soldOut.variants = soldOut.variants.map(item => ({ ...item, stockStatus: 'unavailable' as const }))

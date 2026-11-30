@@ -1,4 +1,5 @@
 import type { Product, ProductVariant } from '@/lib/cms'
+import { TRANSIT_MARGIN_DAYS } from './delivery-estimate'
 
 export const INFINITY_FORMATS = {
   single: { id: 'single', cells: '1×1', skuCode: '1X1', dimensions: '15 × 15 cm', note: '1 pelle · 15 × 15 cm', imageBase: 'singola' },
@@ -114,8 +115,10 @@ export function infinityPriceList(product: Product): InfinityPriceRow[] {
  * checkout rilegge, e un articolo entra in pagina solo quando il catalogo ha davvero lo SKU,
  * un prezzo valido e uno stato acquistabile.
  *
- * `INFINITY_PART_CATALOG` è la tabella di aggancio: gli SKU sono il contratto concordato con
- * il catalogo, non record esistenti. Finché il CMS non li crea (vedi
+ * `INFINITY_PART_CATALOG` è la tabella di aggancio: la radice dello SKU di ogni pezzo, non
+ * un record esistente. La finitura è quella della cornice e delle basi, quindi ogni pezzo ha
+ * una variante per finitura (`INF-BASE-RIC-AVO`, …) con lo stesso prezzo: la scelta arriva al
+ * fulfillment dentro lo SKU, non in una nota libera. Finché il CMS non li crea (vedi
  * `storefront/docs/infinity-listino.md`) il listino mostra «Non ancora in vendita», senza
  * importi ipotetici.
  *
@@ -137,9 +140,14 @@ export const INFINITY_PARTS: readonly InfinityPartDefinition[] = [
   { id: 'corner', label: 'Angolo Ogiva', detail: 'Per chiudere il perimetro della cornice.' },
 ]
 
+/**
+ * Radice dello SKU di ciascun pezzo. Lo SKU completo si compone con la finitura
+ * (`infinityPartSku`): non esistono più SKU «neutri» senza finitura, che al fulfillment
+ * lascerebbero ambigua la scelta della cornice o della base.
+ */
 export type InfinityPartCatalog = Partial<Record<InfinityPartId, string | null>>
 
-/** Mapping di attivazione: gli SKU che il catalogo deve creare. Nessun record è ancora in CMS. */
+/** Mapping di attivazione: le radici di SKU che il catalogo deve creare, per finitura. */
 export const INFINITY_PART_CATALOG: InfinityPartCatalog = {
   skin: 'INF-PELLA-BASE',
   base: 'INF-BASE-RIC',
@@ -147,25 +155,58 @@ export const INFINITY_PART_CATALOG: InfinityPartCatalog = {
   corner: 'INF-ANGOLO-OGIVA',
 }
 
+/** SKU di un ricambio in una finitura: stessa radice del pezzo, codice finitura in coda. */
+export function infinityPartSku(partId: string, finishId: string, catalog: InfinityPartCatalog = INFINITY_PART_CATALOG): string | null {
+  const stem = catalog[partId as InfinityPartId]
+  const finish = INFINITY_FINISHES[finishId as InfinityFinishId]
+  return stem && finish ? `${stem}-${finish.skuCode}` : null
+}
+
 export interface InfinityPartPrice {
   id: InfinityPartId
   label: string
   detail: string
-  sku: string
+  /** SKU per finitura: il cliente compra quello della finitura scelta, mai un codice neutro. */
+  skus: Record<InfinityFinishId, string>
   priceCents: number
 }
 
-export function infinityPartSelection(product: Product, partId: InfinityPartId, catalog: InfinityPartCatalog = INFINITY_PART_CATALOG): InfinitySelection {
-  const sku = catalog[partId] ?? null
+export function infinityPartSelection(
+  product: Product,
+  partId: InfinityPartId,
+  finishId: string,
+  catalog: InfinityPartCatalog = INFINITY_PART_CATALOG,
+): InfinitySelection {
+  const sku = infinityPartSku(partId, finishId, catalog)
   if (!sku) return { state: 'missing', sku: null, priceCents: null, variant: null }
   return readVariantSelection(product.variants.find(item => item.sku === sku) ?? null, sku)
 }
 
-/** Solo gli articoli pubblicabili: SKU di catalogo, prezzo valido e stato acquistabile. */
+/**
+ * Solo gli articoli pubblicabili in TUTTE le finiture di lancio e allo stesso prezzo: una
+ * riga con un prezzo unico è vera solo se il cliente può comprarla in ogni finitura a quel
+ * prezzo. Una finitura mancante o con prezzo diverso esclude la riga invece di mostrare un
+ * importo che il checkout non confermerebbe.
+ */
 export function infinityParts(product: Product, catalog: InfinityPartCatalog = INFINITY_PART_CATALOG): InfinityPartPrice[] {
+  const finishes = Object.values(INFINITY_FINISHES)
   return INFINITY_PARTS.flatMap(part => {
-    const selection = infinityPartSelection(product, part.id, catalog)
-    if (selection.state !== 'orderable' || selection.priceCents === null || !selection.sku) return []
-    return [{ id: part.id, label: part.label, detail: part.detail, sku: selection.sku, priceCents: selection.priceCents }]
+    const selections = finishes.map(finish => ({ finish, selection: infinityPartSelection(product, part.id, finish.id, catalog) }))
+    if (selections.some(({ selection }) => selection.state !== 'orderable' || selection.priceCents === null)) return []
+    const priceCents = selections[0]!.selection.priceCents!
+    if (selections.some(({ selection }) => selection.priceCents !== priceCents)) return []
+    const skus = Object.fromEntries(selections.map(({ finish, selection }) => [finish.id, selection.sku])) as Record<InfinityFinishId, string>
+    return [{ id: part.id, label: part.label, detail: part.detail, skus, priceCents }]
   })
+}
+
+/**
+ * Frase dei tempi per l'Italia, composta dai numeri del prodotto e dallo stesso margine
+ * che usa il checkout: nessun «4 giorni» di calendario e nessun transito contato due volte.
+ * `null` = il prodotto non è su ordinazione con giorni di produzione validi: niente promessa.
+ */
+export function infinityDeliveryPromise(product: Pick<Product, 'madeToOrder' | 'productionDays'>): string | null {
+  const productionDays = product.madeToOrder ? product.productionDays : undefined
+  if (typeof productionDays !== 'number' || !Number.isSafeInteger(productionDays) || productionDays <= 0) return null
+  return `${productionDays} giorni lavorativi di produzione + ${TRANSIT_MARGIN_DAYS.IT_EU} giorni lavorativi stimati per la consegna in Italia. La data esatta si calcola al checkout in base alla destinazione.`
 }

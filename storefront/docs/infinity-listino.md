@@ -63,49 +63,67 @@ del perimetro. Il prezzo della base non si somma: è già nei kit.
 
 ## Pelle e ricambi — prezzi approvati, record da creare
 
-`INFINITY_PART_CATALOG` è il contratto di aggancio: gli SKU qui sotto sono quelli che la pagina
-cerca. Finché il CMS non li crea, la colonna «Pelle e ricambi» dice «Non ancora in vendita».
+`INFINITY_PART_CATALOG` è il contratto di aggancio: contiene la **radice** dello SKU di ogni
+pezzo, e lo SKU completo si compone con la finitura (`infinityPartSku`). La finitura è quella
+della cornice e delle basi, quindi ogni pezzo esiste in tre varianti allo stesso prezzo: la
+scelta arriva al fulfillment dentro lo SKU, non in una nota libera. Finché il CMS non le crea,
+la colonna «Pelle e ricambi» dice «Non ancora in vendita».
 
-| Articolo | SKU atteso | Prezzo approvato | Contenuto |
+| Articolo | SKU atteso (Bianco avorio / Nero opaco / Legno chiaro) | Prezzo approvato | Contenuto |
 | --- | --- | --- | --- |
-| Pelle Infinity con base | `INF-PELLA-BASE` | 14,50 € | una pelle + una base |
-| Base di ricambio | `INF-BASE-RIC` | 4,00 € | una base sfusa |
-| Lato Ogiva con fissaggi | `INF-LATO-OGIVA` | 2,00 € | 2 cassette, 2 perni e 2 chiavi inclusi |
-| Angolo Ogiva | `INF-ANGOLO-OGIVA` | 2,00 € | un angolo |
+| Pelle Infinity con base | `INF-PELLA-BASE-AVO` · `-GRA` · `-LEG` | 14,50 € | una pelle + una base |
+| Base di ricambio | `INF-BASE-RIC-AVO` · `-GRA` · `-LEG` | 4,00 € | una base sfusa |
+| Lato Ogiva con fissaggi | `INF-LATO-OGIVA-AVO` · `-GRA` · `-LEG` | 2,00 € | 2 cassette, 2 perni e 2 chiavi inclusi |
+| Angolo Ogiva | `INF-ANGOLO-OGIVA-AVO` · `-GRA` · `-LEG` | 2,00 € | un angolo |
 
 I fissaggi non sono una riga a parte: sono compresi nel prezzo del lato e non hanno un prezzo
 di confezione approvato. Il listino dei ricambi non contiene alcun `clips`.
 
+La riga del listino ha il suo pulsante «Aggiungi al carrello» (`InfinityParts.tsx`), che legge
+la finitura selezionata nello stesso gruppo `frame-color` dei kit: cliccando si aggiunge la
+variante di quella finitura. Una riga compare solo se **tutte e tre** le finiture hanno SKU,
+prezzo valido e stato acquistabile, e allo stesso prezzo; se una manca, la riga sparisce
+invece di mostrare un importo che il checkout non confermerebbe.
+
 ## Mapping di attivazione (dati da configurare in CMS)
 
-1. **Prodotto** `foolish-infinity`: `active: false`, `unlisted: true`, `section: tattoo`.
+1. **Prodotto** `foolish-infinity`: `active: false`, `unlisted: true`, `section: tattoo`,
+   `madeToOrder: true`, `productionDays: 2`, `shippingDays: 2`.
    Questo è ciò che scrive `scripts/import-infinity-kit.ts` (rifiuta host remoti senza
    `--allow-remote` e non tocca il catalogo live finché non lo si esegue).
 2. **15 varianti kit**: `INF-<1X1|3X1|2X2|3X2|3X3>-<AVO|GRA|LEG>`, prezzo del formato
    (identico per le tre finiture), `stockStatus` verificato.
-3. **4 varianti ricambio**: SKU e prezzi della tabella sopra, `stockStatus` verificato.
+3. **12 varianti ricambio**: i quattro pezzi × tre finiture, SKU e prezzi della tabella
+   sopra, `stockStatus` verificato.
 4. **Disponibilità**: va verificata per formato × finitura e per ogni ricambio. La fixture
    dichiara tutto `available`, ma è un'ipotesi di test: nessuno stock è reale.
 5. Solo dopo: `active: true`, `unlisted: false`. Fino a quel momento la route risponde 404 e
    nessuna variante è ordinabile.
+6. **Tempi**: la pagina mostra per l'Italia «2 giorni lavorativi di produzione + 2 giorni
+   lavorativi stimati per la consegna» composta da `productionDays` del prodotto e dallo stesso
+   margine del checkout (`TRANSIT_MARGIN_DAYS.IT_EU`); il checkout calcola la data per
+   destinazione, festività e orario limite. Nessun «4 giorni» di calendario.
 
 ### Cosa manca prima di rendere ordinabili le varianti
 
 - **Stock reale per formato × finitura.** I formati grandi richiedono il montaggio verificato:
   se un formato non è pronto, va lasciato `unavailable` (resta visibile ma non acquistabile).
-- **Granularità della finitura sui ricambi.** Oggi il mapping ha un solo SKU per pezzo
-  (finitura neutra). Se base, lato e angolo devono essere ordinati in una delle tre finiture,
-  servono SKU per finitura e una decisione commerciale: non è stato inventato in questa PR.
-  Vale anche per la base inclusa nella pelle da 14,50 €.
 - **Campioni fisici delle tre finiture.** I render sono indicativi e la pagina lo dichiara:
   quando arrivano i campioni, si confrontano le tinte (avorio `#e7dcc3`, nero `#242426`, legno
   `#b1865a` — gli stessi valori dei campioni CSS e della vista 3D) e, se serve, si rifanno i
   quindici WebP.
 - **Codice `OSS` ritirato.** Se in CMS esistono varianti `INF-*-OSS`, vanno tenute
   `unavailable` (o rimosse dal prodotto di lancio): il checkout accetta qualsiasi variante
-  acquistabile del prodotto, quindi l'esclusione dal lancio va garantita anche nei dati.
+  acquistabile del prodotto, quindi l'esclusione dal lancio va garantita anche nei dati. Il
+  mapping non genera SKU `OSS`, né per i kit né per i ricambi.
 - **Prova d'ordine reale** con pagamento e spedizione, non solo fino alla creazione della
   sessione Stripe.
+- **Limite noto del checkout, non di Infinity:** `items_json` viaggia in un valore metadata
+  Stripe da 500 caratteri. Con le etichette reali di Infinity tre righe distinte stanno in 421
+  caratteri, quattro in 576: la quarta riga riceve «Dati ordine troppo lunghi». Vale per ogni
+  prodotto (il riordino ha lo stesso confine con `ordine_troppo_grande`) e non è stato toccato
+  qui: il test `checkout.infinity.test.ts` fissa il confine. Per allargarlo serve una card sua
+  sul formato dei metadata, non una modifica silenziosa al checkout.
 
 ## Fixture e semina (staging, mai produzione)
 

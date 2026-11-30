@@ -67,6 +67,15 @@
 .infinity-price-columns dl > div { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: baseline; padding-block: 9px; border-top: 1px solid var(--line); }
 .infinity-price-columns dd { margin: 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .infinity-price-pending { margin: 0; color: var(--muted); font-size: .88rem; }
+.infinity-parts-finish { margin: 0 0 8px; color: var(--muted); font-size: .88rem; }
+.infinity-parts-finish strong { color: var(--ink, inherit); font-weight: 650; }
+.infinity-price-columns dt small { display: block; margin-top: 2px; color: var(--muted); font-size: .78rem; font-weight: 400; }
+.infinity-price-columns dd { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.infinity-price-columns dd button { padding: 6px 12px; border: 1px solid var(--accent); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: .82rem; cursor: pointer; }
+.infinity-price-columns dd button:disabled { opacity: .45; cursor: default; }
+.infinity-price-columns dd button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.infinity-parts-added { margin: 10px 0 0; font-size: .88rem; }
+.infinity-delivery-promise { margin: 14px 0 0; color: var(--muted); font-size: .9rem; }
 @media (max-width:700px) { .infinity-price-columns { grid-template-columns: minmax(0,1fr); } }
 #sizes #canvas { grid-area: 1/1; position: relative; inset: auto; min-width: 0; min-height: 0; z-index: 1; }
 #sizes #actions { padding: 0; margin: 0; }

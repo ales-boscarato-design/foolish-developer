@@ -43,7 +43,7 @@ const MAX_PRODUCTION_DAYS = 3_650
  * Margine dopo la produzione. Non e' il tempo del corriere in senso stretto: e'
  * il cuscinetto fra l'uscita dal laboratorio e la consegna promessa.
  */
-const TRANSIT_MARGIN_DAYS: Record<DeliveryZone, number> = { IT_EU: 2, EXTRA_EU: 6 }
+export const TRANSIT_MARGIN_DAYS: Record<DeliveryZone, number> = { IT_EU: 2, EXTRA_EU: 6 }
 
 /**
  * Margine quando la durata di produzione e' ignota (CMS senza `productionDays`):

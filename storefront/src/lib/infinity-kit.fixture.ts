@@ -1,6 +1,6 @@
 // FIXTURE DI TEST E DI SEMINA — non è stock reale; i prezzi vengono dal listino approvato, la disponibilità è ipotetica e non va usata per attivare la vendita.
 import type { Product, ProductVariant } from './cms'
-import { INFINITY_FINISHES, INFINITY_FORMATS, INFINITY_PART_CATALOG, type InfinityPartId } from './infinity-kit'
+import { INFINITY_FINISHES, INFINITY_FORMATS, INFINITY_PART_CATALOG, infinityPartSku, type InfinityPartId } from './infinity-kit'
 
 export const APPROVED_KIT_PRICE_CENTS = { single: 2195, long: 5738, square: 6560, wide: 9200, grid: 12188 } as const
 /** Prezzi approvati dei ricambi. Vivono solo qui: il listino li mostra dal catalogo. */
@@ -10,6 +10,7 @@ const euro = (cents: number) => cents / 100
 export const infinityKitFixture: Product = {
   id: 'infinity-fixture', name: 'FOOLISH INFINITY — Kit tela componibile', slug: 'foolish-infinity',
   section: 'tattoo', active: true, limitedStock: false, order: 0, basePrice: 21.95,
+  madeToOrder: true, productionDays: 2, shippingDays: 2,
   shortDescription: 'Kit componibile FOOLISH INFINITY.', images: [], attributes: [],
   variants: Object.entries(INFINITY_FORMATS).flatMap(([formatId, format]) =>
     Object.values(INFINITY_FINISHES).map(finish => ({
@@ -33,23 +34,23 @@ const partLabels: Record<InfinityPartId, string> = {
 /**
  * Fixture con la pelle e i quattro ricambi approvati agganciati allo stesso prodotto di
  * catalogo. Serve a provare listino, carrello e checkout con 1450/400/200/200: gli SKU sono
- * quelli del mapping di attivazione, la disponibilità resta ipotetica.
+ * quelli del mapping di attivazione (uno per finitura, stesso prezzo), la disponibilità resta
+ * ipotetica.
  */
 export const infinityPartsFixture: Product = {
   ...infinityKitFixture,
   variants: [
     ...infinityKitFixture.variants,
-    ...(Object.keys(INFINITY_PART_CATALOG) as InfinityPartId[]).map(partId => {
-      const sku = INFINITY_PART_CATALOG[partId]
-      return {
-        sku: sku as string,
-        label: partLabels[partId],
+    ...(Object.keys(INFINITY_PART_CATALOG) as InfinityPartId[]).flatMap(partId =>
+      Object.values(INFINITY_FINISHES).map(finish => ({
+        sku: infinityPartSku(partId, finish.id) as string,
+        label: `${partLabels[partId]} · ${finish.label}`,
         price: euro(APPROVED_PART_PRICE_CENTS[partId]),
         stockStatus: 'available' as const,
         dimensions: '15 × 15 cm',
         validCombinations: [],
-      } satisfies ProductVariant
-    }),
+      } satisfies ProductVariant)),
+    ),
   ],
 }
 

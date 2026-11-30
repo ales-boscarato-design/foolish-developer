@@ -1,6 +1,6 @@
 // Importa il prodotto active: false e unlisted: true per costruzione (fail-closed).
 // Attivare richiede active: true, unlisted: false e stockStatus verificato nel CMS: la fixture non è stock.
-import { infinityKitFixture } from '../storefront/src/lib/infinity-kit.fixture'
+import { infinityPartsFixture } from '../storefront/src/lib/infinity-kit.fixture'
 
 async function main() {
   const base = process.env.PAYLOAD_PUBLIC_URL
@@ -14,12 +14,12 @@ async function main() {
   const existingResponse = await fetch(query, { headers })
   if (!existingResponse.ok) throw new Error(`Lettura CMS fallita: HTTP ${existingResponse.status}`)
   const existing = await existingResponse.json() as { docs?: Array<{ id: string }> }
-  const payload = { ...infinityKitFixture, active: false, unlisted: true }
+  const payload = { ...infinityPartsFixture, active: false, unlisted: true }
   const target = existing.docs?.[0]
   const endpoint = target ? new URL(`/api/products/${encodeURIComponent(target.id)}`, url) : new URL('/api/products', url)
   const response = await fetch(endpoint, { method: target ? 'PATCH' : 'POST', headers, body: JSON.stringify(payload) })
   if (!response.ok) throw new Error(`Scrittura CMS fallita: HTTP ${response.status}`)
-  console.log(`Import Infinity completato: ${url.toString()} · ${payload.variants.length} varianti scritte (15 kit + 4 ricambi).`)
+  console.log(`Import Infinity completato: ${url.toString()} · ${payload.variants.length} varianti scritte (15 kit + 12 ricambi, un ricambio per finitura).`)
 }
 
 main().catch(error => {

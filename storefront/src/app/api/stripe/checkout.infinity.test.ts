@@ -14,7 +14,11 @@ const kitCents: Record<string, Record<string, number>> = {
   '3X2': { GRA: 9200, AVO: 9200, LEG: 9200 },
   '3X3': { GRA: 12188, AVO: 12188, LEG: 12188 },
 }
-const partCents: Record<string, number> = { 'INF-PELLA-BASE': 1450, 'INF-BASE-RIC': 400, 'INF-LATO-OGIVA': 200, 'INF-ANGOLO-OGIVA': 200 }
+const partStems: Record<string, number> = { 'INF-PELLA-BASE': 1450, 'INF-BASE-RIC': 400, 'INF-LATO-OGIVA': 200, 'INF-ANGOLO-OGIVA': 200 }
+// Ogni pezzo ha una variante per finitura, allo stesso prezzo: la finitura viaggia nello SKU.
+const partCents: Record<string, number> = Object.fromEntries(
+  Object.entries(partStems).flatMap(([stem, cents]) => ['AVO', 'GRA', 'LEG'].map(code => [`${stem}-${code}`, cents])),
+)
 const productSeed = {
   id: 'infinity-fixture', name: 'FOOLISH INFINITY — Kit tela componibile', slug: 'foolish-infinity', section: 'tattoo', active: true, limitedStock: false, order: 0, basePrice: 21.95, images: [], attributes: [],
   variants: [
@@ -61,7 +65,9 @@ test('checkout Infinity convalida le varianti dal CMS prima di Stripe', async ()
   resource.create = async params => { stripeCalls.push(params); return { id: 'cs_test', url: 'https://stripe.test/session' } }
   try {
     const { POST } = await import('./checkout/route')
-    const checkout = async (sku: string) => POST(new NextRequest('http://shop.test/api/stripe/checkout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: [{ productId: 'infinity-fixture', sku, quantity: 1 }], customer: { email: 'test@example.invalid', name: 'Test', firstName: 'Test', lastName: 'Customer', country: 'IT', address: 'Via Test 1', city: 'Torino', postalCode: '10100', phone: '+39000000000' } }) }))
+    const customer = { email: 'test@example.invalid', name: 'Test', firstName: 'Test', lastName: 'Customer', country: 'IT', address: 'Via Test 1', city: 'Torino', postalCode: '10100', phone: '+390****0000' }
+    const checkoutItems = async (items: Array<{ sku: string; quantity: number }>) => POST(new NextRequest('http://shop.test/api/stripe/checkout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: items.map(item => ({ productId: 'infinity-fixture', ...item })), customer }) }))
+    const checkout = async (sku: string) => checkoutItems([{ sku, quantity: 1 }])
     for (const [sku, cents] of [
       ...Object.entries(kitCents).flatMap(([format, prices]) => Object.keys(prices).map(finish => [`INF-${format}-${finish}`, prices[finish]!] as const)),
       ...Object.entries(partCents),
@@ -79,18 +85,54 @@ test('checkout Infinity convalida le varianti dal CMS prima di Stripe', async ()
       // I fissaggi sono compresi nel lato: nessuna riga aggiuntiva che li addebiti.
       assert.equal(lines.some(line => /fissagg/i.test(line.price_data?.product_data?.name ?? '')), false, `${sku}: nessun costo extra fissaggi`)
     }
+    // Ordine misto: kit + ricambi in finiture diverse. Ogni riga porta il suo SKU (= la sua
+    // finitura) e il prezzo del catalogo; nessuna riga viene fusa o persa.
+    const beforeMixed = stripeCalls.length
+    const mixed = await checkoutItems([
+      { sku: 'INF-3X2-LEG', quantity: 1 },
+      { sku: 'INF-BASE-RIC-AVO', quantity: 2 },
+      { sku: 'INF-LATO-OGIVA-GRA', quantity: 1 },
+    ])
+    assert.equal(mixed.status, 200, await mixed.clone().text())
+    const mixedLines = (stripeCalls[beforeMixed]!.line_items ?? []).filter(line => line.price_data?.product_data?.metadata?.sku)
+    assert.deepEqual(
+      mixedLines.map(line => [line.price_data!.product_data!.metadata!.sku, line.price_data!.unit_amount, line.quantity]),
+      [['INF-3X2-LEG', 9200, 1], ['INF-BASE-RIC-AVO', 400, 2], ['INF-LATO-OGIVA-GRA', 200, 1]],
+    )
+    // Limite noto del checkout (non introdotto da Infinity, vale per ogni prodotto): `items_json`
+    // vive in un valore metadata Stripe da 500 caratteri. Con le etichette reali di Infinity
+    // tre righe distinte stanno in 421 caratteri, quattro in 576: la quarta riga viene rifiutata
+    // con «Dati ordine troppo lunghi». Qui il confine è fissato, non scoperto in produzione.
+    const beforeTooLong = stripeCalls.length
+    const tooLong = await checkoutItems([
+      { sku: 'INF-3X2-LEG', quantity: 1 },
+      { sku: 'INF-BASE-RIC-AVO', quantity: 2 },
+      { sku: 'INF-LATO-OGIVA-GRA', quantity: 1 },
+      { sku: 'INF-PELLA-BASE-LEG', quantity: 1 },
+    ])
+    assert.equal(tooLong.status, 400)
+    assert.deepEqual(await tooLong.json(), { error: 'Dati ordine troppo lunghi' })
+    assert.equal(stripeCalls.length, beforeTooLong)
     product.variants = product.variants.map(variant => variant.sku === 'INF-2X2-GRA' ? { ...variant, stockStatus: 'unavailable' } : variant)
     const beforeUnavailable = stripeCalls.length
     const unavailable = await checkout('INF-2X2-GRA')
     assert.equal(unavailable.status, 400)
     assert.deepEqual(await unavailable.json(), { error: 'Carrello non valido' })
     assert.equal(stripeCalls.length, beforeUnavailable)
-    product.variants = product.variants.map(variant => variant.sku === 'INF-BASE-RIC' ? { ...variant, stockStatus: 'unavailable' } : variant)
+    product.variants = product.variants.map(variant => variant.sku === 'INF-BASE-RIC-GRA' ? { ...variant, stockStatus: 'unavailable' } : variant)
     const beforePartUnavailable = stripeCalls.length
-    const partUnavailable = await checkout('INF-BASE-RIC')
+    const partUnavailable = await checkout('INF-BASE-RIC-GRA')
     assert.equal(partUnavailable.status, 400)
     assert.deepEqual(await partUnavailable.json(), { error: 'Carrello non valido' })
     assert.equal(stripeCalls.length, beforePartUnavailable)
+    // Il rosso ossido non fa parte del lancio: la garanzia sta nei dati (nessuna variante OSS si
+    // crea). Qui si prova che, se anche esistesse ma fosse esaurita, il checkout la rifiuta.
+    product.variants = [...product.variants, { sku: 'INF-1X1-OSS', label: '1×1 · Rosso ossido', price: 21.95, stockStatus: 'unavailable' as const, validCombinations: [] }]
+    const beforeOss = stripeCalls.length
+    const oss = await checkout('INF-1X1-OSS')
+    assert.equal(oss.status, 400)
+    assert.deepEqual(await oss.json(), { error: 'Carrello non valido' })
+    assert.equal(stripeCalls.length, beforeOss)
     const beforeMissing = stripeCalls.length
     const missing = await checkout('INF-9X9-GRA')
     assert.equal(missing.status, 400)
