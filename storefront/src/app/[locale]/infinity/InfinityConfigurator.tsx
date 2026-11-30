@@ -3,12 +3,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useCart } from '@/lib/cart'
 import type { Product } from '@/lib/cms'
-import { INFINITY_COLORS, INFINITY_FORMATS, readInfinitySelection } from '@/lib/infinity-kit'
+import { INFINITY_DEFAULT_FINISH_ID, INFINITY_FINISHES, INFINITY_FORMATS, readInfinitySelection } from '@/lib/infinity-kit'
 
 const subscribe = () => () => {}
 export function InfinityConfigurator({ product, locale }: { product: Product; locale: string }) {
   const mounted = useSyncExternalStore(subscribe, () => true, () => false)
-  const [selection, setSelection] = useState({ format: 'single', color: 'grafite' })
+  const [selection, setSelection] = useState({ format: 'single', color: INFINITY_DEFAULT_FINISH_ID as string })
   const [added, setAdded] = useState(false)
   const add = useCart(state => state.add)
   const resolved = readInfinitySelection(product, selection.format, selection.color)
@@ -16,7 +16,7 @@ export function InfinityConfigurator({ product, locale }: { product: Product; lo
     const fieldset = document.getElementById('sizes')
     const update = () => {
       const format = fieldset?.querySelector<HTMLInputElement>('[name="layout"]:checked')?.id ?? 'single'
-      const color = fieldset?.querySelector<HTMLInputElement>('[name="frame-color"]:checked')?.value ?? 'grafite'
+      const color = fieldset?.querySelector<HTMLInputElement>('[name="frame-color"]:checked')?.value ?? INFINITY_DEFAULT_FINISH_ID
       setSelection({ format, color })
       setAdded(false)
     }
@@ -29,7 +29,7 @@ export function InfinityConfigurator({ product, locale }: { product: Product; lo
     setAdded(true)
   }
   const format = INFINITY_FORMATS[selection.format as keyof typeof INFINITY_FORMATS]
-  const color = INFINITY_COLORS[selection.color as keyof typeof INFINITY_COLORS]
+  const color = INFINITY_FINISHES[selection.color as keyof typeof INFINITY_FINISHES]
   const status = resolved.state !== 'orderable' || !resolved.variant
     ? 'Non disponibile'
     : `${resolved.variant.stockStatus === 'low' ? (resolved.variant.limitedQty !== undefined ? `Ultimi ${resolved.variant.limitedQty} pezzi` : 'Ultimi pezzi') : 'Disponibile'} · ${format?.cells} · ${color?.label ?? selection.color}`

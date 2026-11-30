@@ -69,7 +69,28 @@ test('la pagina mostra il video inline, con poster, senza autoplay né precarica
 
 test('la route non scrive importi del listino nel codice', async () => {
   const page = await route()
-  for (const cents of ['2195', '5738', '6560', '9200', '12188', '1450']) {
+  for (const cents of ['2195', '5738', '6560', '9200', '12188', '1450', '400', '200']) {
     assert.equal(page.includes(cents), false, `importo ${cents} scritto a mano nella route`)
   }
+})
+
+test('la route non espone il rosso ossido e non inventa una ripresa per Legno chiaro', async () => {
+  const page = await route()
+  assert.equal(/ossido/i.test(page), false, 'il rosso ossido non deve comparire nella pagina')
+  assert.equal(/legno-[a-z]+\.webp/.test(page), false, 'nessun asset inventato per Legno chiaro')
+  const start = page.indexOf('finish-pending')
+  assert.ok(start > 0, 'fallback della finitura assente')
+  const fallback = page.slice(start - 120, start + 240)
+  assert.match(fallback, /Immagine della finitura non ancora disponibile/)
+  assert.match(fallback, /\{finish\.label\}/)
+  assert.match(fallback, /role="img"/)
+})
+
+test('la pagina offre solo le tre finiture di lancio, con la ripresa dichiarata indicativa', async () => {
+  const page = await route()
+  assert.match(page, /INFINITY_FINISHES/)
+  assert.equal(page.includes('INFINITY_COLORS'), false, 'le finiture non passano più dal vecchio elenco colori')
+  assert.match(page, /assetIndicative \? ', immagine indicativa'/)
+  assert.equal(page.match(/name="frame-color"/g)?.length, 1, 'un solo gruppo di radio per la finitura')
+  assert.equal(page.includes('frame-ossido'), false)
 })

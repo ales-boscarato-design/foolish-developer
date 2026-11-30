@@ -8,19 +8,48 @@ export const INFINITY_FORMATS = {
   grid: { id: 'grid', cells: '3×3', skuCode: '3X3', dimensions: '45 × 45 cm', note: '9 pelli · 45 × 45 cm', imageBase: 'nove' },
 } as const
 
-export const INFINITY_COLORS = {
-  grafite: { id: 'grafite', skuCode: 'GRA', label: 'Nero grafite' },
-  avorio: { id: 'avorio', skuCode: 'AVO', label: 'Avorio' },
+/**
+ * Finiture di lancio: riguardano la cornice e le basi, non la superficie in silicone.
+ * `assetColor` indica la ripresa già disponibile: per Bianco avorio e Nero opaco è l'asset
+ * più vicino e va dichiarato indicativo; `null` = nessuna ripresa, in pagina va il fallback
+ * testuale invece di un render inventato.
+ *
+ * `grafite` è l'identificativo interno storico del nero: conserva lo SKU `GRA` e l'asset
+ * esistente, mentre l'etichetta commerciale di lancio è «Nero opaco».
+ */
+export interface InfinityFinishDefinition {
+  id: string
+  skuCode: string
+  label: string
+  assetColor: string | null
+  assetIndicative: boolean
+}
+
+export const INFINITY_FINISHES = {
+  avorio: { id: 'avorio', skuCode: 'AVO', label: 'Bianco avorio', assetColor: 'avorio', assetIndicative: true },
+  grafite: { id: 'grafite', skuCode: 'GRA', label: 'Nero opaco', assetColor: 'grafite', assetIndicative: true },
+  legno: { id: 'legno', skuCode: 'LEG', label: 'Legno chiaro', assetColor: null, assetIndicative: false },
+} as const satisfies Record<string, InfinityFinishDefinition>
+
+/**
+ * SKU del rosso ossido già assegnati: restano registrati per gli ordini storici, ma la
+ * finitura è esclusa dal lancio e non è selezionabile. `infinityVariantSku` non li genera:
+ * il codice commerciale `OSS` e i suoi asset non vanno riusati per un'altra finitura.
+ */
+export const INFINITY_LEGACY_FINISHES = {
   ossido: { id: 'ossido', skuCode: 'OSS', label: 'Rosso ossido' },
 } as const
 
 export type InfinityFormatId = keyof typeof INFINITY_FORMATS
-export type InfinityColorId = keyof typeof INFINITY_COLORS
+export type InfinityFinishId = keyof typeof INFINITY_FINISHES
 
-export function infinityVariantSku(formatId: string, colorId: string): string | null {
+export const INFINITY_DEFAULT_FINISH_ID: InfinityFinishId = 'grafite'
+
+/** SKU di una variante di lancio; un colore fuori dalle tre finiture non produce SKU. */
+export function infinityVariantSku(formatId: string, finishId: string): string | null {
   const format = INFINITY_FORMATS[formatId as InfinityFormatId]
-  const color = INFINITY_COLORS[colorId as InfinityColorId]
-  return format && color ? `INF-${format.skuCode}-${color.skuCode}` : null
+  const finish = INFINITY_FINISHES[finishId as InfinityFinishId]
+  return format && finish ? `INF-${format.skuCode}-${finish.skuCode}` : null
 }
 
 export interface InfinitySelection {
@@ -44,14 +73,14 @@ function readVariantSelection(variant: ProductVariant | null, sku: string | null
   return { state: 'orderable', sku, priceCents, variant }
 }
 
-export function readInfinitySelection(product: Product, formatId: string, colorId: string): InfinitySelection {
-  const sku = infinityVariantSku(formatId, colorId)
+export function readInfinitySelection(product: Product, formatId: string, finishId: string): InfinitySelection {
+  const sku = infinityVariantSku(formatId, finishId)
   return readVariantSelection(sku ? product.variants.find(item => item.sku === sku) ?? null : null, sku)
 }
 
 export function infinityFormatPrice(product: Product, formatId: string): { priceCents: number | null; consistent: boolean } {
   if (!INFINITY_FORMATS[formatId as InfinityFormatId]) return { priceCents: null, consistent: false }
-  const values = Object.keys(INFINITY_COLORS).map(color => readInfinitySelection(product, formatId, color).priceCents)
+  const values = Object.keys(INFINITY_FINISHES).map(finish => readInfinitySelection(product, formatId, finish).priceCents)
   if (values.some(value => value === null)) return { priceCents: null, consistent: false }
   const first = values[0]!
   return { priceCents: values.every(value => value === first) ? first : null, consistent: values.every(value => value === first) }
@@ -66,8 +95,8 @@ export interface InfinityPriceRow {
 
 /**
  * Righe del listino «Kit completi»: stessa funzione del configuratore, nessun importo nel codice.
- * Se i colori hanno prezzi diversi in CMS la riga resta senza prezzo (il configuratore mostra il
- * prezzo reale della combinazione scelta) invece di attribuire un prezzo fisso che il checkout
+ * Se le finiture hanno prezzi diversi in CMS la riga resta senza prezzo (il configuratore mostra
+ * il prezzo reale della combinazione scelta) invece di attribuire un prezzo fisso che il checkout
  * non riconoscerebbe.
  */
 export function infinityPriceList(product: Product): InfinityPriceRow[] {
@@ -81,45 +110,47 @@ export function infinityPriceList(product: Product): InfinityPriceRow[] {
  * Listino «Pelle e ricambi».
  *
  * La pelle Infinity con base e i ricambi sono varianti dello stesso prodotto di catalogo
- * `foolish-infinity` che il configuratore legge dal CMS: prezzo e disponibilità del listino
- * sono quindi gli stessi che il checkout rilegge, e un articolo entra in pagina solo quando
- * il catalogo ha davvero lo SKU, un prezzo valido e uno stato acquistabile.
+ * `foolish-infinity`: prezzo e disponibilità del listino sono quindi gli stessi che il
+ * checkout rilegge, e un articolo entra in pagina solo quando il catalogo ha davvero lo SKU,
+ * un prezzo valido e uno stato acquistabile.
  *
- * STATO DEL CATALOGO: nessuna di queste varianti esiste ancora. Gli agganci in
- * `INFINITY_PART_CATALOG` sono `null` e nessuno di questi valori è uno SKU produttivo:
- * vanno scritti qui gli SKU che il CMS assegnerà quando i record saranno creati (vedi
- * `storefront/docs/infinity-listino.md`). Fino ad allora il listino mostra il
- * fallback senza prezzi; non si espongono importi approvati in attesa di record, né le righe
- * «da confermare» dell'anteprima.
+ * `INFINITY_PART_CATALOG` è la tabella di aggancio: gli SKU sono il contratto concordato con
+ * il catalogo, non record esistenti. Finché il CMS non li crea (vedi
+ * `storefront/docs/infinity-listino.md`) il listino mostra «Non ancora in vendita», senza
+ * importi ipotetici.
+ *
+ * I fissaggi non hanno un prezzo approvato e restano fuori dal lancio: sono compresi nel
+ * prezzo del lato Ogiva (2 cassette, 2 perni e 2 chiavi per lato) e non si vendono a parte.
  */
-export type InfinityPartId = 'skin' | 'base' | 'side' | 'corner' | 'clips'
+export type InfinityPartId = 'skin' | 'base' | 'side' | 'corner'
 
 export interface InfinityPartDefinition {
   id: InfinityPartId
   label: string
+  detail: string
 }
 
 export const INFINITY_PARTS: readonly InfinityPartDefinition[] = [
-  { id: 'skin', label: 'Pelle Infinity con base' },
-  { id: 'base', label: 'Base di ricambio' },
-  { id: 'side', label: 'Lato Ogiva con fissaggi' },
-  { id: 'corner', label: 'Angolo Ogiva' },
-  { id: 'clips', label: 'Fissaggi di ricambio' },
+  { id: 'skin', label: 'Pelle Infinity con base', detail: 'Una pelle con la sua base.' },
+  { id: 'base', label: 'Base di ricambio', detail: 'Per una pelle già in uso.' },
+  { id: 'side', label: 'Lato Ogiva con fissaggi', detail: '2 cassette, 2 perni e 2 chiavi inclusi.' },
+  { id: 'corner', label: 'Angolo Ogiva', detail: 'Per chiudere il perimetro della cornice.' },
 ]
 
 export type InfinityPartCatalog = Partial<Record<InfinityPartId, string | null>>
 
+/** Mapping di attivazione: gli SKU che il catalogo deve creare. Nessun record è ancora in CMS. */
 export const INFINITY_PART_CATALOG: InfinityPartCatalog = {
-  skin: null,
-  base: null,
-  side: null,
-  corner: null,
-  clips: null,
+  skin: 'INF-PELLA-BASE',
+  base: 'INF-BASE-RIC',
+  side: 'INF-LATO-OGIVA',
+  corner: 'INF-ANGOLO-OGIVA',
 }
 
 export interface InfinityPartPrice {
   id: InfinityPartId
   label: string
+  detail: string
   sku: string
   priceCents: number
 }
@@ -135,6 +166,6 @@ export function infinityParts(product: Product, catalog: InfinityPartCatalog = I
   return INFINITY_PARTS.flatMap(part => {
     const selection = infinityPartSelection(product, part.id, catalog)
     if (selection.state !== 'orderable' || selection.priceCents === null || !selection.sku) return []
-    return [{ id: part.id, label: part.label, sku: selection.sku, priceCents: selection.priceCents }]
+    return [{ id: part.id, label: part.label, detail: part.detail, sku: selection.sku, priceCents: selection.priceCents }]
   })
 }

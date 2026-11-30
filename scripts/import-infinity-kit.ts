@@ -19,7 +19,7 @@ async function main() {
   const endpoint = target ? new URL(`/api/products/${encodeURIComponent(target.id)}`, url) : new URL('/api/products', url)
   const response = await fetch(endpoint, { method: target ? 'PATCH' : 'POST', headers, body: JSON.stringify(payload) })
   if (!response.ok) throw new Error(`Scrittura CMS fallita: HTTP ${response.status}`)
-  console.log(`Import Infinity completato: ${url.toString()} · ${payload.variants.length} varianti scritte.`)
+  console.log(`Import Infinity completato: ${url.toString()} · ${payload.variants.length} varianti scritte (15 kit + 4 ricambi).`)
 }
 
 main().catch(error => {

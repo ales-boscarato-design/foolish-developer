@@ -1,14 +1,19 @@
 #!/usr/bin/env node
 // Stub locale per sviluppo e test: non è uno staging e non rappresenta stock reale.
+// Gli SKU dei ricambi sono il mapping di attivazione (storefront/docs/infinity-listino.md),
+// con i prezzi approvati, ma la disponibilità è inventata: serve solo a vedere il percorso.
 import { createServer } from 'node:http'
 
 const cents = { '1X1': 2195, '3X1': 5738, '2X2': 6560, '3X2': 9200, '3X3': 12188 }
-const formats = Object.keys(cents)
 const dimensions = { '1X1': '15 × 15 cm', '3X1': '45 × 15 cm', '2X2': '30 × 30 cm', '3X2': '45 × 30 cm', '3X3': '45 × 45 cm' }
-const colors = { GRA: 'Nero grafite', AVO: 'Avorio', OSS: 'Rosso ossido' }
+const finishes = { GRA: 'Nero opaco', AVO: 'Bianco avorio', LEG: 'Legno chiaro' }
+const parts = { 'INF-PELLA-BASE': [1450, 'Pelle Infinity con base'], 'INF-BASE-RIC': [400, 'Base di ricambio'], 'INF-LATO-OGIVA': [200, 'Lato Ogiva con fissaggi'], 'INF-ANGOLO-OGIVA': [200, 'Angolo Ogiva'] }
 const product = {
   id: 'infinity-fixture', name: 'FOOLISH INFINITY — Kit tela componibile', slug: 'foolish-infinity', section: 'tattoo', active: true, unlisted: false, limitedStock: false, order: 0, basePrice: 21.95, images: [], attributes: [],
-  variants: formats.flatMap(format => Object.entries(colors).map(([color, label]) => ({ sku: `INF-${format}-${color}`, label: `${format} · ${label}`, price: cents[format] / 100, stockStatus: 'available', dimensions: dimensions[format], validCombinations: [] }))),
+  variants: [
+    ...Object.entries(cents).flatMap(([format, price]) => Object.entries(finishes).map(([finish, label]) => ({ sku: `INF-${format}-${finish}`, label: `${format} · ${label}`, price: price / 100, stockStatus: 'available', dimensions: dimensions[format], validCombinations: [] }))),
+    ...Object.entries(parts).map(([sku, [price, label]]) => ({ sku, label, price: price / 100, stockStatus: 'available', dimensions: '', validCombinations: [] })),
+  ],
 }
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost')

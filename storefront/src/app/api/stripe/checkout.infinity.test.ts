@@ -7,10 +7,20 @@ import { NextRequest } from 'next/server'
 import Stripe from 'stripe'
 import type { Product } from '../../../lib/cms'
 
-const centsByFormat: Record<string, number> = { '1X1': 2195, '3X1': 5738, '2X2': 6560, '3X2': 9200, '3X3': 12188 }
+const kitCents: Record<string, Record<string, number>> = {
+  '1X1': { GRA: 2195, AVO: 2195, LEG: 2195 },
+  '3X1': { GRA: 5738, AVO: 5738, LEG: 5738 },
+  '2X2': { GRA: 6560, AVO: 6560, LEG: 6560 },
+  '3X2': { GRA: 9200, AVO: 9200, LEG: 9200 },
+  '3X3': { GRA: 12188, AVO: 12188, LEG: 12188 },
+}
+const partCents: Record<string, number> = { 'INF-PELLA-BASE': 1450, 'INF-BASE-RIC': 400, 'INF-LATO-OGIVA': 200, 'INF-ANGOLO-OGIVA': 200 }
 const productSeed = {
   id: 'infinity-fixture', name: 'FOOLISH INFINITY — Kit tela componibile', slug: 'foolish-infinity', section: 'tattoo', active: true, limitedStock: false, order: 0, basePrice: 21.95, images: [], attributes: [],
-  variants: Object.entries(centsByFormat).flatMap(([format, cents]) => ['GRA', 'AVO', 'OSS'].map(color => ({ sku: `INF-${format}-${color}`, label: `${format} ${color}`, price: cents / 100, stockStatus: 'available' as const, validCombinations: [] }))),
+  variants: [
+    ...Object.entries(kitCents).flatMap(([format, prices]) => Object.entries(prices).map(([finish, cents]) => ({ sku: `INF-${format}-${finish}`, label: `${format} ${finish}`, price: cents / 100, stockStatus: 'available' as const, validCombinations: [] }))),
+    ...Object.entries(partCents).map(([sku, cents]) => ({ sku, label: sku, price: cents / 100, stockStatus: 'available' as const, validCombinations: [] })),
+  ],
 } as Product
 
 const require = createRequire(import.meta.url)
@@ -52,16 +62,22 @@ test('checkout Infinity convalida le varianti dal CMS prima di Stripe', async ()
   try {
     const { POST } = await import('./checkout/route')
     const checkout = async (sku: string) => POST(new NextRequest('http://shop.test/api/stripe/checkout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: [{ productId: 'infinity-fixture', sku, quantity: 1 }], customer: { email: 'test@example.invalid', name: 'Test', firstName: 'Test', lastName: 'Customer', country: 'IT', address: 'Via Test 1', city: 'Torino', postalCode: '10100', phone: '+39000000000' } }) }))
-    for (const [sku, cents] of [['INF-3X3-OSS', 12188], ['INF-1X1-GRA', 2195], ['INF-1X1-AVO', 2195]] as const) {
+    for (const [sku, cents] of [
+      ...Object.entries(kitCents).flatMap(([format, prices]) => Object.keys(prices).map(finish => [`INF-${format}-${finish}`, prices[finish]!] as const)),
+      ...Object.entries(partCents),
+    ]) {
       const before = stripeCalls.length
       const response = await checkout(sku)
-      assert.equal(response.status, 200)
+      assert.equal(response.status, 200, sku)
       const body = await response.json() as { checkoutUrl?: string }
       assert.ok(body.checkoutUrl)
-      const productLines = (stripeCalls[before]!.line_items ?? []).filter(line => line.price_data?.product_data?.metadata?.sku === sku)
-      assert.equal(productLines.length, 1)
-      assert.equal(productLines[0]?.price_data?.unit_amount, cents)
+      const lines = stripeCalls[before]!.line_items ?? []
+      const productLines = lines.filter(line => line.price_data?.product_data?.metadata?.sku === sku)
+      assert.equal(productLines.length, 1, `${sku}: una sola riga prodotto`)
+      assert.equal(productLines[0]?.price_data?.unit_amount, cents, `${sku}: prezzo dal catalogo`)
       assert.equal(productLines[0]?.quantity, 1)
+      // I fissaggi sono compresi nel lato: nessuna riga aggiuntiva che li addebiti.
+      assert.equal(lines.some(line => /fissagg/i.test(line.price_data?.product_data?.name ?? '')), false, `${sku}: nessun costo extra fissaggi`)
     }
     product.variants = product.variants.map(variant => variant.sku === 'INF-2X2-GRA' ? { ...variant, stockStatus: 'unavailable' } : variant)
     const beforeUnavailable = stripeCalls.length
@@ -69,6 +85,12 @@ test('checkout Infinity convalida le varianti dal CMS prima di Stripe', async ()
     assert.equal(unavailable.status, 400)
     assert.deepEqual(await unavailable.json(), { error: 'Carrello non valido' })
     assert.equal(stripeCalls.length, beforeUnavailable)
+    product.variants = product.variants.map(variant => variant.sku === 'INF-BASE-RIC' ? { ...variant, stockStatus: 'unavailable' } : variant)
+    const beforePartUnavailable = stripeCalls.length
+    const partUnavailable = await checkout('INF-BASE-RIC')
+    assert.equal(partUnavailable.status, 400)
+    assert.deepEqual(await partUnavailable.json(), { error: 'Carrello non valido' })
+    assert.equal(stripeCalls.length, beforePartUnavailable)
     const beforeMissing = stripeCalls.length
     const missing = await checkout('INF-9X9-GRA')
     assert.equal(missing.status, 400)

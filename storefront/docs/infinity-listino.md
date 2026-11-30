@@ -1,81 +1,127 @@
-# INFINITY — listino «Prezzi, dai kit ai ricambi»
+# INFINITY — listino, finiture e mapping di attivazione
 
-Stato: sezione pubblicata sulla route commerciale `/[locale]/infinity` (draft PR #86), ancora
-incompleta per scelta. Questo file dice **cosa manca al catalogo** prima della vendita, e
-distinguerlo dal codice, che è invece completo e verificato.
+Stato: sezione pubblicata sulla route commerciale `/[locale]/infinity` (draft PR #86). Il codice
+legge **tutto** dal prodotto di catalogo `foolish-infinity`; questo file dice cosa deve esistere
+in CMS perché i prezzi diventino acquistabili. Nessun record è stato creato in produzione.
 
 ## Regola
 
 La pagina non contiene importi: kit, pelle e ricambi si leggono dal prodotto di catalogo
-`foolish-infinity` che il configuratore già legge dal CMS
 (`getProductBySlug('foolish-infinity')` → `infinityPriceList()` / `infinityParts()` in
 `storefront/src/lib/infinity-kit.ts`). Un articolo compare nel listino **solo** quando ha
 insieme:
 
-1. uno SKU presente nel prodotto di catalogo,
+1. lo SKU atteso presente nel prodotto di catalogo,
 2. un `price` numerico valido (> 0) sulla variante,
 3. `stockStatus` `available` o `low`.
 
 Se una delle tre manca, il listino mostra il fallback: riga kit con «Prezzo non disponibile»
 oppure colonna «Pelle e ricambi» con «Non ancora in vendita». Nessun prezzo ipotetico, nessun
-link a un prodotto inesistente.
+link a un prodotto inesistente, nessuna CTA comprabile senza SKU e stato validi.
 
-I kit mostrano un prezzo unico solo se i tre colori hanno lo stesso prezzo in CMS. Se un colore
+I kit mostrano un prezzo unico solo se **le tre finiture** hanno lo stesso prezzo in CMS. Se una
 diverge, la riga resta senza prezzo e il prezzo reale si legge nel configuratore, che è la
 stessa fonte del checkout.
 
-## Kit completi — approvati
+## Finiture di lancio
 
-| Formato | SKU (grafite/avorio/ossido) | Prezzo approvato | Nel catalogo |
+Sono finiture della **cornice e delle basi**, non della superficie in silicone. La pelle
+mantiene il suo colore. Stesso prezzo per tutte e tre: nessuna maggiorazione colore.
+
+| id interno | Etichetta | SKU | Ripresa in pagina |
 | --- | --- | --- | --- |
-| 1×1 · 1 pelle · 15 × 15 cm | `INF-1X1-GRA` `INF-1X1-AVO` `INF-1X1-OSS` | 21,95 € | da creare in CMS |
+| `avorio` | Bianco avorio | `<formato>-AVO` | asset `*-avorio.webp`, dichiarato **indicativo** |
+| `grafite` | Nero opaco | `<formato>-GRA` | asset `*-grafite.webp` (il più vicino), dichiarato **indicativo** |
+| `legno` | Legno chiaro | `<formato>-LEG` | nessuna: fallback «Immagine della finitura non ancora disponibile» |
+
+«Legno chiaro» è il nome della finitura, non un claim di legno massello. In pagina non si
+mostrano venature o render inventati: senza una ripresa reale resta il riquadro testuale con il
+nome della finitura.
+
+### Rosso ossido — escluso, SKU conservati
+
+Il rosso ossido non fa parte del lancio e non è selezionabile: `INFINITY_LEGACY_FINISHES` lo
+tiene solo come riferimento storico (`INF-<formato>-OSS`), `infinityVariantSku()` non lo genera
+e la pagina non lo nomina. Gli asset `*-ossido.webp` restano nel repository per gli ordini
+storici ma non vengono mostrati. **Non riusare `OSS`, le sue immagini o la sua etichetta per
+Legno chiaro**: la finitura nuova ha codice `LEG` e nessuna ripresa.
+
+## Kit completi — approvati, invariati
+
+| Formato | SKU (AVO / GRA / LEG) | Prezzo approvato | Nel catalogo |
+| --- | --- | --- | --- |
+| 1×1 · 1 pelle · 15 × 15 cm | `INF-1X1-AVO` `INF-1X1-GRA` `INF-1X1-LEG` | 21,95 € | da creare in CMS |
 | 3×1 · 3 pelli · 45 × 15 cm | `INF-3X1-…` | 57,38 € | da creare in CMS |
 | 2×2 · 4 pelli · 30 × 30 cm | `INF-2X2-…` | 65,60 € | da creare in CMS |
 | 3×2 · 6 pelli · 45 × 30 cm | `INF-3X2-…` | 92,00 € | da creare in CMS |
 | 3×3 · 9 pelli · 45 × 45 cm | `INF-3X3-…` | 121,88 € | da creare in CMS |
 
-Gli SKU kit sono l'unico codice strutturato già concordato (formato × colore, vedi
-`INFINITY_FORMATS` / `INFINITY_COLORS`), e restano il contratto del checkout.
+Un kit comprende **una base per pelle**, una sola cornice Ogiva per tutta la tela e i fissaggi
+del perimetro. Il prezzo della base non si somma: è già nei kit.
 
-## Pelle e ricambi — da popolare prima della vendita
+## Pelle e ricambi — prezzi approvati, record da creare
 
-`INFINITY_PART_CATALOG` in `storefront/src/lib/infinity-kit.ts` è la tabella di aggancio:
-oggi tutti i valori sono `null`, quindi il listino non pubblica nessuna riga. Gli SKU reali
-li assegna il CMS: vanno scritti lì, senza inventarli nel codice.
+`INFINITY_PART_CATALOG` è il contratto di aggancio: gli SKU qui sotto sono quelli che la pagina
+cerca. Finché il CMS non li crea, la colonna «Pelle e ricambi» dice «Non ancora in vendita».
 
-| Articolo | Prezzo | Stato | Cosa serve |
+| Articolo | SKU atteso | Prezzo approvato | Contenuto |
 | --- | --- | --- | --- |
-| Pelle Infinity con base | 14,50 € (approvato) | prezzo approvato, **record di catalogo assente** | variante con SKU assegnato dal CMS, `price` 14.50, stock verificato |
-| Base sfusa | — | solo ricambio, prezzo **non** approvato | prezzo approvato + SKU |
-| Lato Ogiva con fissaggi | 2,00 € ipotetico | **da confermare** | prezzo approvato + SKU |
-| Angolo Ogiva | 2,00 € ipotetico | **da confermare** | prezzo approvato + SKU |
-| Fissaggi di ricambio | — | prezzo **non** definito, si vendono solo in confezione | prezzo approvato + SKU |
+| Pelle Infinity con base | `INF-PELLA-BASE` | 14,50 € | una pelle + una base |
+| Base di ricambio | `INF-BASE-RIC` | 4,00 € | una base sfusa |
+| Lato Ogiva con fissaggi | `INF-LATO-OGIVA` | 2,00 € | 2 cassette, 2 perni e 2 chiavi inclusi |
+| Angolo Ogiva | `INF-ANGOLO-OGIVA` | 2,00 € | un angolo |
 
-Regole fisse:
+I fissaggi non sono una riga a parte: sono compresi nel prezzo del lato e non hanno un prezzo
+di confezione approvato. Il listino dei ricambi non contiene alcun `clips`.
 
-- la pelle si vende **con** la base; la base sfusa esiste solo come ricambio;
-- una riga «da confermare» non entra nella vista cliente: i prezzi ipotetici dell'anteprima
-  privata (`c9c72b3`) restano fuori da questa pagina;
-- la pelle compare nel listino allo stesso modo dei kit, cioè solo quando il catalogo
-  conferma prezzo e disponibilità: fino ad allora la colonna dice «Non ancora in vendita»
-  invece di mostrare 14,50 € che il checkout non potrebbe onorare.
+## Mapping di attivazione (dati da configurare in CMS)
 
-## Passi a carico del catalogo (non del codice)
+1. **Prodotto** `foolish-infinity`: `active: false`, `unlisted: true`, `section: tattoo`.
+   Questo è ciò che scrive `scripts/import-infinity-kit.ts` (rifiuta host remoti senza
+   `--allow-remote` e non tocca il catalogo live finché non lo si esegue).
+2. **15 varianti kit**: `INF-<1X1|3X1|2X2|3X2|3X3>-<AVO|GRA|LEG>`, prezzo del formato
+   (identico per le tre finiture), `stockStatus` verificato.
+3. **4 varianti ricambio**: SKU e prezzi della tabella sopra, `stockStatus` verificato.
+4. **Disponibilità**: va verificata per formato × finitura e per ogni ricambio. La fixture
+   dichiara tutto `available`, ma è un'ipotesi di test: nessuno stock è reale.
+5. Solo dopo: `active: true`, `unlisted: false`. Fino a quel momento la route risponde 404 e
+   nessuna variante è ordinabile.
 
-1. Creare nel CMS il prodotto `foolish-infinity` con le 15 varianti formato × colore
-   (`scripts/import-infinity-kit.ts`, che scrive `active: false` e `unlisted: true`).
-2. Aggiungere le varianti «Pelle Infinity con base» e i ricambi approvati al prodotto, con
-   gli SKU reali del catalogo.
-3. Compilare `INFINITY_PART_CATALOG` con quegli SKU.
-4. Verificare in CMS prezzi e `stockStatus`; solo dopo si può valutare `active: true` /
-   `unlisted: false`.
+### Cosa manca prima di rendere ordinabili le varianti
+
+- **Stock reale per formato × finitura.** I formati grandi richiedono il montaggio verificato:
+  se un formato non è pronto, va lasciato `unavailable` (resta visibile ma non acquistabile).
+- **Granularità della finitura sui ricambi.** Oggi il mapping ha un solo SKU per pezzo
+  (finitura neutra). Se base, lato e angolo devono essere ordinati in una delle tre finiture,
+  servono SKU per finitura e una decisione commerciale: non è stato inventato in questa PR.
+  Vale anche per la base inclusa nella pelle da 14,50 €.
+- **Riferimento fisico per Legno chiaro.** Serve una ripresa reale per mostrare tinta e
+  superficie; fino ad allora resta il fallback testuale, che è deliberato.
+- **Codice `OSS` ritirato.** Se in CMS esistono varianti `INF-*-OSS`, vanno tenute
+  `unavailable` (o rimosse dal prodotto di lancio): il checkout accetta qualsiasi variante
+  acquistabile del prodotto, quindi l'esclusione dal lancio va garantita anche nei dati.
+- **Prova d'ordine reale** con pagamento e spedizione, non solo fino alla creazione della
+  sessione Stripe.
+
+## Fixture e semina (staging, mai produzione)
+
+- `storefront/src/lib/infinity-kit.fixture.ts`: 15 kit + 4 ricambi con i prezzi approvati e
+  disponibilità ipotetica. Importata solo da test e da `scripts/import-infinity-kit.ts`
+  (guardia automatica in `infinity-kit.test.ts`).
+- `storefront/scripts/fixture-cms-infinity.mjs`: stub CMS locale con gli stessi 19 SKU, per
+  vedere pagina, configuratore e listino senza toccare il CMS vero.
 
 ## Verifica del codice (indipendente dal catalogo)
 
-`npm run test:infinity --prefix storefront` copre, con fixture locali:
+`npm run test:infinity --prefix storefront` copre:
 
-- kit: `infinityPriceList()` e `readInfinitySelection()` leggono gli stessi centesimi;
-- divergenza colori: la riga kit non mostra un prezzo fisso falso;
-- pelle: prezzo incluso solo quando l'aggancio di catalogo esiste (fixture con lo SKU);
-- ricambi non approvati: mai esposti;
-- nessun importo del listino scritto come letterale nella route.
+- parametrico 5 formati × 3 finiture: prezzo e stato dal catalogo, listino e configuratore
+  sugli stessi centesimi;
+- tre finiture esatte, SKU `AVO`/`GRA`/`LEG`; `OSS` non genera SKU e il rosso ossido non è
+  selezionabile nemmeno se una variante ossido risultasse disponibile;
+- fallback Legno chiaro senza asset inventati;
+- divergenza prezzi fra finiture: la riga kit non mostra un prezzo fisso falso;
+- ricambi: 1450/400/200/200 solo con SKU, prezzo e stock validi; nessuna riga fissaggi;
+- checkout: una sola riga per SKU (kit e ricambi), prezzo dal catalogo, rifiuto 400 per
+  variante esaurita o assente, nessuna sessione Stripe creata in quei casi;
+- nessun importo del listino scritto nella route.
