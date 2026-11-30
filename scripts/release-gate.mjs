@@ -36,6 +36,12 @@ export const MONEY_PATH_READERS = [
   // La lettura delle righe d'ordine e' in un modulo condiviso: scrittura a un
   // valore o a blocchi, lettura unica. Se il checkout smettesse di scrivere una
   // delle sue chiavi, l'ordine perderebbe righe in silenzio.
+  //
+  // Limite noto dell'estrattore: `items_json_1..n` sono scritte e lette con una
+  // chiave dinamica (`items_json_${n}`), quindi il confronto testuale qui sotto
+  // non le vede. La garanzia su quelle chiavi sta nei test di comportamento che
+  // girano nello stesso job: `test:items-metadata` e `test:infinity` (una
+  // sessione a cinque righe deve uscire a blocchi con tutte le righe).
   'storefront/src/lib/checkout-items-metadata.ts',
   'storefront/src/lib/stripe-orders.ts',
   'storefront/src/app/api/webhook/stripe/route.ts',

@@ -355,6 +355,10 @@ export async function POST(req: NextRequest) {
       // un ordine a meta'.
       const itemsMetadata = readCheckoutItemsMetadata(session)
       if (itemsMetadata.status !== 'ok') {
+        // Nessuna stampa e nessun avviso al cliente: l'ordine non parte. Il log
+        // e' l'unica traccia (i metadati delle righe sono la fonte, e la rotta
+        // non deve ritentare), quindi deve nominare la sessione e il motivo.
+        console.error(`[printful-webhook] righe d'ordine illeggibili (${itemsMetadata.reason}) session=${session.id}: nessuna stampa`)
         return NextResponse.json({ received: true })
       }
       const parsedItems: ParsedItem[] = itemsMetadata.items

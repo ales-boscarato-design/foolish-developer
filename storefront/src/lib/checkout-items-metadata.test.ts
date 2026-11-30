@@ -174,6 +174,46 @@ test('un blocco mancante rende il metadata illeggibile, non parziale', () => {
   }
 })
 
+test('la copia ridotta fa da controprova: conteggio corto, blocchi in più o righe alterate falliscono chiusi', () => {
+  const metadata = metadataOf(encodeCheckoutItemsMetadata(INFINITY_LINES))
+  const chunkKeys = Object.keys(metadata).filter((key) => /^items_json_[0-9]+$/.test(key))
+  assert.ok(chunkKeys.length >= 2)
+
+  // Conteggio DICHIARATO più corto dei blocchi scritti: senza la controprova si
+  // leggerebbero solo i primi blocchi e l'ordine uscirebbe con meno righe (e uno
+  // shipping sbagliato), pur dichiarando uno stato valido.
+  assert.deepEqual(
+    readCheckoutItemsMetadata({ metadata: { ...metadata, items_json_chunks: '1' } }),
+    { status: 'invalid', reason: 'incomplete_chunks' },
+  )
+
+  // Blocco in più non annunciato: combacia male con la copia ridotta.
+  assert.deepEqual(
+    readCheckoutItemsMetadata({
+      metadata: { ...metadata, items_json_99: JSON.stringify([{ sku: 'INF-9X9-X', qty: 1, price: 1 }]) },
+    }),
+    { status: 'ok', items: INFINITY_LINES }, // il blocco non annunciato non entra: nessuna riga inventata
+  )
+
+  // Riga in più dentro un blocco: la copia ridotta ha cinque righe, i blocchi sei.
+  const extraRow = JSON.parse(metadata[chunkKeys[chunkKeys.length - 1]!]!) as Array<Record<string, unknown>>
+  extraRow.push({ sku: 'INF-INVENTATO', qty: 1, name: 'Inventato', variantLabel: 'X', price: 1 })
+  assert.deepEqual(
+    readCheckoutItemsMetadata({
+      metadata: { ...metadata, [chunkKeys[chunkKeys.length - 1]!]: JSON.stringify(extraRow) },
+    }),
+    { status: 'invalid', reason: 'incomplete_chunks' },
+  )
+
+  // Prezzo alterato in un blocco (la somma cambierebbe lo shipping ricostruito).
+  const alteredRow = JSON.parse(metadata[chunkKeys[0]!]!) as Array<Record<string, unknown>>
+  alteredRow[0] = { ...alteredRow[0], price: 9.2 }
+  assert.deepEqual(
+    readCheckoutItemsMetadata({ metadata: { ...metadata, [chunkKeys[0]!]: JSON.stringify(alteredRow) } }),
+    { status: 'invalid', reason: 'incomplete_chunks' },
+  )
+})
+
 test('formato sconosciuto e valori manomessi non creano righe inventate', () => {
   const metadata = metadataOf(encodeCheckoutItemsMetadata(INFINITY_LINES))
 

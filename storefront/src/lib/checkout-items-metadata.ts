@@ -266,5 +266,25 @@ export function readCheckoutItemsMetadata(
   }
 
   if (items.length === 0 || items.length > MAX_CHECKOUT_ITEMS) return { status: 'invalid', reason: 'malformed_items' }
+
+  // Controprova sulla copia ridotta. Il conteggio dei blocchi da solo non basta:
+  // un conteggio DICHIARATO PIU' CORTO dei blocchi scritti farebbe leggere solo
+  // i primi e restituirebbe un ordine con meno righe (e uno shipping sbagliato).
+  // La copia ridotta contiene le stesse righe in ordine (SKU, quantita', prezzo),
+  // quindi riga per riga deve combaciare: ogni blocco mancante, in piu' o
+  // alterato rompe il confronto e la lettura fallisce chiusa.
+  const mirrorRaw = meta.items_json
+  if (typeof mirrorRaw === 'string' && mirrorRaw.length > 0) {
+    const mirror = parseItemsArray(mirrorRaw, { requireDescriptions: false })
+    if (!mirror) return { status: 'invalid', reason: 'malformed_items' }
+    const mismatched = mirror.length !== items.length || mirror.some((row, index) => {
+      const item = items[index]!
+      return row.sku !== item.sku
+        || row.qty !== item.qty
+        || Math.abs(row.price - item.price) >= 1e-8
+    })
+    if (mismatched) return { status: 'invalid', reason: 'incomplete_chunks' }
+  }
+
   return { status: 'ok', items }
 }
