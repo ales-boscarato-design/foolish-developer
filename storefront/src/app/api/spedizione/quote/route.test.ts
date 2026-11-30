@@ -179,8 +179,16 @@ test('destinazione UE o non ammessa: nessuna quota, nessuna chiamata', async () 
   const before = quoteCalls
   const italy = await POST(request({ country: 'IT', items: [{ sku: 'TS-A4', quantity: 1 }] }, '203.0.113.14'))
   assert.equal(italy.status, 400)
+  // La Grecia e' una destinazione nuova (30/11/2026) ma resta UE: tariffa
+  // piatta del carrello, nessuno sdoganamento da quotare alla Pi.
+  const greece = await POST(request({ country: 'GR', city: 'Atene', postalCode: '104-31', items: [{ sku: 'TS-A4', quantity: 1 }] }, '203.0.113.19'))
+  assert.equal(greece.status, 400)
   const unknown = await POST(request({ country: 'ZZ', items: [{ sku: 'TS-A4', quantity: 1 }] }, '203.0.113.15'))
   assert.equal(unknown.status, 400)
+  // Islanda e' extra-UE ma NON e' fra le destinazioni servite: il rifiuto
+  // arriva prima del catalogo e prima della Pi, non un preventivo inventato.
+  const iceland = await POST(request({ country: 'IS', city: 'Reykjavik', postalCode: '101', items: [{ sku: 'TS-A4', quantity: 1 }] }, '203.0.113.20'))
+  assert.equal(iceland.status, 400)
   assert.equal(quoteCalls, before)
 })
 
