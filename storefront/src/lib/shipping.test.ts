@@ -795,13 +795,21 @@ test('Malta e Cipro pagano il costo del corriere + 4,00: prezzo dedicato, non la
     assert.equal(calculateShipping(149.99, country).cost, price, `${country}: sotto soglia paga`)
     assert.equal(calculateShipping(150, country).cost, 0, `${country}: sopra soglia e' gratuita`)
     assert.equal(freeShippingRemaining(20, country), 130, `${country}: mancano 130 alla gratuita`)
-    // Lo stesso numero che vede il checkout esce dall'unico punto di lettura.
-    assert.equal(flatShippingFor(country, 'EU').cost, price)
+    // Lo stesso numero che vede il checkout esce dall'unico punto di lettura,
+    // che ricava la zona dal paese: non esiste un secondo prezzo da tenere allineato.
+    assert.equal(flatShippingFor(country).cost, price)
+    assert.equal(flatShippingFor(country).zone, 'EU')
   }
 
   // Un paese UE senza override legge la tariffa della zona, non quella di Malta.
-  assert.equal(flatShippingFor('GR', 'EU').cost, 14.99)
-  assert.equal(flatShippingFor('IT', 'IT').cost, 7.65)
+  assert.equal(flatShippingFor('GR').cost, 14.99)
+  assert.equal(flatShippingFor('IT').cost, 7.65)
+  assert.equal(flatShippingFor('IT').zone, 'IT')
+  // Extra-UE: nessuna tariffa piatta da inventare. La funzione lo dice invece di
+  // applicare il prezzo europeo a una destinazione che paga dazi e IVA import.
+  for (const extraEu of ['CH', 'US', 'GB', 'BR'] as const) {
+    assert.throws(() => flatShippingFor(extraEu), /extra-UE/, `${extraEu}: tariffa piatta su extra-UE`)
+  }
   // E l'override non tocca le altre zone: la Svizzera resta extra-UE col suo
   // profilo misurato, l'Italia la sua tariffa.
   assert.equal(calculateShipping(20, 'CH').zone, 'EXTRA_EU')

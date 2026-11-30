@@ -42,8 +42,8 @@ export default async function TerminiPage() {
     // Malta e Cipro costano al corriere piu' della tariffa UE: il prezzo
     // dedicato si legge dalla mappa degli override, non si scrive qui.
     maltaCyprus: {
-      malta: formatMoney(locale, flatShippingFor('MT', 'EU').cost),
-      cyprus: formatMoney(locale, flatShippingFor('CY', 'EU').cost),
+      malta: formatMoney(locale, flatShippingFor('MT').cost),
+      cyprus: formatMoney(locale, flatShippingFor('CY').cost),
       amount: formatWholeMoney(locale, freeShippingThresholdEuros('EU')),
     },
   }

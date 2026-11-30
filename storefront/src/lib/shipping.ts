@@ -766,6 +766,11 @@ interface FlatZoneConfig {
   freeAbove: number
 }
 
+/** Tariffa piatta con la zona che l'ha determinata (per i chiamanti che la mostrano). */
+export interface FlatShippingConfig extends FlatZoneConfig {
+  zone: 'IT' | 'EU'
+}
+
 /** Zone senza dogana: nessun cambiamento rispetto alla tariffa corriere. */
 export const FLAT_ZONE_CONFIG: Record<'IT' | 'EU', FlatZoneConfig> = {
   IT: { cost: 7.65, freeAbove: 60 },
@@ -813,12 +818,29 @@ export const COUNTRY_SHIPPING_COST_OVERRIDES: Partial<Record<AllowedShippingCoun
  * avere un prezzo dedicato. Unico punto in cui la mappa degli override viene
  * consultata, cosi' `calculateShipping` e `freeShippingRemaining` non possono
  * vedere due tariffe diverse per lo stesso paese.
+ *
+ * La zona la ricava la funzione dal paese (non la riceve dal chiamante): la
+ * pagina dei termini e il checkout non possono chiedere il prezzo di Malta
+ * dichiarando una zona diversa da quella che `getShippingZone` calcola.
+ *
+ * Extra-UE: qui non esiste una tariffa piatta — il prezzo e' il costo sdoganato
+ * (`calculateShipping`). Chiamarla su un paese extra-UE e' un errore del
+ * chiamante: meglio un errore esplicito che una tariffa europea applicata a una
+ * destinazione che paga dazi e IVA all'importazione.
  */
-export function flatShippingFor(countryCode: string, zone: 'IT' | 'EU'): FlatZoneConfig {
+export function flatShippingFor(countryCode: string): FlatShippingConfig {
+  const zone = getShippingZone(countryCode)
+  if (zone === 'EXTRA_EU') {
+    throw new Error(`flatShippingFor non vale per una destinazione extra-UE: ${countryCode}`)
+  }
   const zoneConfig = FLAT_ZONE_CONFIG[zone]
   const country = String(countryCode ?? '').toUpperCase() as AllowedShippingCountry
   const override = COUNTRY_SHIPPING_COST_OVERRIDES[country]
-  return override === undefined ? zoneConfig : { ...zoneConfig, cost: override }
+  return {
+    zone,
+    cost: override === undefined ? zoneConfig.cost : override,
+    freeAbove: zoneConfig.freeAbove,
+  }
 }
 
 export function getShippingZone(countryCode: string): ShippingZone {
@@ -953,7 +975,7 @@ export function calculateShipping(
   const zone = getShippingZone(countryCode)
 
   if (zone === 'IT' || zone === 'EU') {
-    const { cost, freeAbove } = flatShippingFor(countryCode, zone)
+    const { cost, freeAbove } = flatShippingFor(countryCode)
     const isFree = cartTotal >= freeAbove
     return {
       zone,
@@ -1049,7 +1071,7 @@ export function freeShippingRemaining(cartTotal: number, countryCode: string): n
   // La soglia si legge dallo stesso oggetto che produce il prezzo: un paese con
   // tariffa dedicata (MT/CY) resta con la soglia della zona, e il badge non puo'
   // promettere una gratuita calcolata su una tariffa diversa da quella addebitata.
-  const threshold = flatShippingFor(countryCode, zone).freeAbove
+  const threshold = flatShippingFor(countryCode).freeAbove
   return Math.max(0, threshold - cartTotal)
 }
 
