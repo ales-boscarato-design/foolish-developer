@@ -10,9 +10,9 @@ export const INFINITY_FORMATS = {
 
 /**
  * Finiture di lancio: riguardano la cornice e le basi, non la superficie in silicone.
- * `assetColor` indica la ripresa già disponibile: per Bianco avorio e Nero opaco è l'asset
- * più vicino e va dichiarato indicativo; `null` = nessuna ripresa, in pagina va il fallback
- * testuale invece di un render inventato.
+ * `assetColor` è la variante del render (`<formato>-<assetColor>.webp`) e ogni finitura di
+ * lancio ne ha una; `assetIndicative` dichiara che la tinta è un'approssimazione: i campioni
+ * fisici possono differire, quindi l'annotazione in pagina è obbligatoria.
  *
  * `grafite` è l'identificativo interno storico del nero: conserva lo SKU `GRA` e l'asset
  * esistente, mentre l'etichetta commerciale di lancio è «Nero opaco».
@@ -21,14 +21,14 @@ export interface InfinityFinishDefinition {
   id: string
   skuCode: string
   label: string
-  assetColor: string | null
+  assetColor: string
   assetIndicative: boolean
 }
 
 export const INFINITY_FINISHES = {
   avorio: { id: 'avorio', skuCode: 'AVO', label: 'Bianco avorio', assetColor: 'avorio', assetIndicative: true },
   grafite: { id: 'grafite', skuCode: 'GRA', label: 'Nero opaco', assetColor: 'grafite', assetIndicative: true },
-  legno: { id: 'legno', skuCode: 'LEG', label: 'Legno chiaro', assetColor: null, assetIndicative: false },
+  legno: { id: 'legno', skuCode: 'LEG', label: 'Legno chiaro', assetColor: 'legno', assetIndicative: true },
 } as const satisfies Record<string, InfinityFinishDefinition>
 
 /**

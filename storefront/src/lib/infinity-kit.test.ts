@@ -29,9 +29,9 @@ test('tre finiture di lancio: Bianco avorio, Nero opaco, Legno chiaro', () => {
   assert.deepEqual(finishes.map(finish => finish.label), ['Bianco avorio', 'Nero opaco', 'Legno chiaro'])
   assert.deepEqual(finishes.map(finish => finish.skuCode), ['AVO', 'GRA', 'LEG'])
   assert.equal(INFINITY_DEFAULT_FINISH_ID, 'grafite')
-  // La ripresa della cornice esiste solo per le prime due, dichiarata indicativa; legno non ha asset.
-  assert.deepEqual(finishes.map(finish => finish.assetColor), ['avorio', 'grafite', null])
-  assert.deepEqual(finishes.map(finish => finish.assetIndicative), [true, true, false])
+  // Ogni finitura di lancio ha il suo render, dichiarato indicativo: i campioni fisici fanno fede.
+  assert.deepEqual(finishes.map(finish => finish.assetColor), ['avorio', 'grafite', 'legno'])
+  assert.deepEqual(finishes.map(finish => finish.assetIndicative), [true, true, true])
 })
 
 test('il rosso ossido resta uno SKU legacy, fuori dal lancio e mai riusato per il legno', () => {

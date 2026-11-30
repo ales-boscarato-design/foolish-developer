@@ -28,15 +28,17 @@ stessa fonte del checkout.
 Sono finiture della **cornice e delle basi**, non della superficie in silicone. La pelle
 mantiene il suo colore. Stesso prezzo per tutte e tre: nessuna maggiorazione colore.
 
-| id interno | Etichetta | SKU | Ripresa in pagina |
+| id interno | Etichetta | SKU | Render in pagina |
 | --- | --- | --- | --- |
-| `avorio` | Bianco avorio | `<formato>-AVO` | asset `*-avorio.webp`, dichiarato **indicativo** |
-| `grafite` | Nero opaco | `<formato>-GRA` | asset `*-grafite.webp` (il più vicino), dichiarato **indicativo** |
-| `legno` | Legno chiaro | `<formato>-LEG` | nessuna: fallback «Immagine della finitura non ancora disponibile» |
+| `avorio` | Bianco avorio | `<formato>-AVO` | `*-avorio.webp`, dichiarato **indicativo** |
+| `grafite` | Nero opaco | `<formato>-GRA` | `*-grafite.webp`, dichiarato **indicativo** |
+| `legno` | Legno chiaro | `<formato>-LEG` | `*-legno.webp`, dichiarato **indicativo** |
 
-«Legno chiaro» è il nome della finitura, non un claim di legno massello. In pagina non si
-mostrano venature o render inventati: senza una ripresa reale resta il riquadro testuale con il
-nome della finitura.
+«Legno chiaro» è il nome di una finitura **uniforme** di un pezzo stampato in 3D, senza
+venatura: come Bianco avorio e Nero opaco è un colore opaco, non un effetto legno. I render
+mostrano la cornice e le basi in quella tinta, con la stessa pelle; le tonalità sono indicative
+fino ai campioni fisici, e in pagina lo dice la didascalia. Non si mostrano venature né render
+inventati: i quindici WebP sono gli stessi byte dell'anteprima privata (hash nei test).
 
 ### Rosso ossido — escluso, SKU conservati
 
@@ -44,7 +46,7 @@ Il rosso ossido non fa parte del lancio e non è selezionabile: `INFINITY_LEGACY
 tiene solo come riferimento storico (`INF-<formato>-OSS`), `infinityVariantSku()` non lo genera
 e la pagina non lo nomina. Gli asset `*-ossido.webp` restano nel repository per gli ordini
 storici ma non vengono mostrati. **Non riusare `OSS`, le sue immagini o la sua etichetta per
-Legno chiaro**: la finitura nuova ha codice `LEG` e nessuna ripresa.
+Legno chiaro**: la finitura nuova ha codice `LEG` e render propri.
 
 ## Kit completi — approvati, invariati
 
@@ -95,8 +97,10 @@ di confezione approvato. Il listino dei ricambi non contiene alcun `clips`.
   (finitura neutra). Se base, lato e angolo devono essere ordinati in una delle tre finiture,
   servono SKU per finitura e una decisione commerciale: non è stato inventato in questa PR.
   Vale anche per la base inclusa nella pelle da 14,50 €.
-- **Riferimento fisico per Legno chiaro.** Serve una ripresa reale per mostrare tinta e
-  superficie; fino ad allora resta il fallback testuale, che è deliberato.
+- **Campioni fisici delle tre finiture.** I render sono indicativi e la pagina lo dichiara:
+  quando arrivano i campioni, si confrontano le tinte (avorio `#e7dcc3`, nero `#242426`, legno
+  `#b1865a` — gli stessi valori dei campioni CSS e della vista 3D) e, se serve, si rifanno i
+  quindici WebP.
 - **Codice `OSS` ritirato.** Se in CMS esistono varianti `INF-*-OSS`, vanno tenute
   `unavailable` (o rimosse dal prodotto di lancio): il checkout accetta qualsiasi variante
   acquistabile del prodotto, quindi l'esclusione dal lancio va garantita anche nei dati.
@@ -119,7 +123,8 @@ di confezione approvato. Il listino dei ricambi non contiene alcun `clips`.
   sugli stessi centesimi;
 - tre finiture esatte, SKU `AVO`/`GRA`/`LEG`; `OSS` non genera SKU e il rosso ossido non è
   selezionabile nemmeno se una variante ossido risultasse disponibile;
-- fallback Legno chiaro senza asset inventati;
+- quindici render (5 formati × 3 finiture) byte-identici al commit stampa3d, WebP 940×575,
+  campioni CSS e colori 3D coerenti con i render; nessun fallback testuale in pagina;
 - divergenza prezzi fra finiture: la riga kit non mostra un prezzo fisso falso;
 - ricambi: 1450/400/200/200 solo con SKU, prezzo e stock validi; nessuna riga fissaggi;
 - checkout: una sola riga per SKU (kit e ricambi), prezzo dal catalogo, rifiuto 400 per
