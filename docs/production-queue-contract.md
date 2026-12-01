@@ -291,9 +291,9 @@ di produzione.
 | `40-a4` / `41-a4` | 20/11 12:00 | 25+15 / 25+16 | +1 / +2 |
 | `formats-separate` | 20/11 12:00 | 20 A4, 20 A5, 19 XXL | +0 su tutti e tre |
 | `formats-not-summed` | 20/11 12:00 | 25 A4 + 19 A5 | A4 +1, A5 +0 |
-| `payment-states` | 20/11 12:00 | 18 paid, 1 pending, 1 refunded, 30 failed, 30 cancelled | 20 pezzi, +0, 2 esclusi |
+| `payment-states` | 20/11 12:00 | 18 paid, 1 pending, 1 refunded, 1 failed (30 pezzi), 1 cancelled (30 pezzi) | 20 pezzi, +0, 2 esclusi |
 | `refunded-stays-counted` | 20/11 12:00 | 19 paid + 2 refunded | 21 pezzi, +1 |
-| `excluded-only` | 20/11 12:00 | 10 failed + 10 cancelled | 0 pezzi, +0 |
+| `excluded-only` | 20/11 12:00 | 1 failed (10 pezzi) + 1 cancelled (10 pezzi) | 0 pezzi, +0 |
 | `other-day-ignored` | 20/11 12:00 | 50 pezzi del 19/11 | 0 pezzi, +0 |
 | `midnight-before` | 20/11 23:30 Roma | 20 pezzi 23:59 + 5 pezzi 00:01 | 20 pezzi, +0 |
 | `midnight-after` | 21/11 09:00 Roma | scenario separato: 20 pezzi ven 23:59 + 21 pezzi sab 00:01 | 21 pezzi nel lunedì, +1, `dayKey 2026-11-23` |
