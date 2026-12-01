@@ -15,6 +15,7 @@ import { addListedComponent, listedComponents } from '@/lib/listed-components'
 import { track } from '@/lib/analytics'
 import { RichText } from './RichText'
 import { ReviewList } from './ReviewList'
+import { ProductionEtaNote } from './ProductionEtaNote'
 import type { Review } from '@/lib/reviews-db'
 
 // ─── Animation variants ─────────────────────────────────────────────────────
@@ -729,6 +730,16 @@ export function ProductDetail({ product, reviews = [], reviewSummary = { average
                   </p>
                 )}
               </motion.div>
+            )}
+
+            {/* Produzione: giorni calcolati per il formato e la quantita' scelti.
+                La stima arriva dalla rotta server; se non e' disponibile si mostra
+                il tempo base dichiarato dal prodotto e lo si dice. */}
+            {(product.madeToOrder || (product.productionDays ?? 0) > 0) && (
+              <ProductionEtaNote
+                lines={[{ sku: selectedVariant.sku, quantity: qty }]}
+                baseProductionDays={product.productionDays ?? null}
+              />
             )}
 
             {/* CTA — ref for sticky detection */}

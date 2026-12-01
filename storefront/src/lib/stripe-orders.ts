@@ -7,6 +7,12 @@ import {
   readCheckoutItemsMetadata,
   type CheckoutItemsMetadataItem,
 } from '@/lib/checkout-items-metadata'
+import { readProductionQueueEstimate } from '@/lib/production-queue-service'
+import {
+  PRODUCTION_ETA_FETCH_TIMEOUT_MS,
+  buildProductionEtaSnapshot,
+  type ProductionEtaSnapshot,
+} from '@/lib/production-eta'
 
 /**
  * Riga come la scrive il checkout. Gli stessi cinque campi del metadata, senza
@@ -315,6 +321,51 @@ export async function findCmsOrderWithRetry(
   return retryCmsLookup(() => findCmsOrder(orderRef, options.now), options)
 }
 
+/**
+ * Promessa di produzione da congelare sull'ordine.
+ *
+ * PERCHE' SI RICALCOLA QUI. Il valore mostrato nel carrello e' una stima fatta
+ * nel browser: tra quella schermata e il pagamento possono essere passati minuti
+ * e decine di ordini. Il numero che finisce sull'ordine nasce quindi da una
+ * lettura nuova del CMS (`useCache: false`), con le quantita' vere delle righe
+ * pagate.
+ *
+ * PERCHE' NON PUO' FAR FALLIRE L'ORDINE. L'ordine e' gia' pagato: se il CMS non
+ * risponde, la stima e' `unavailable` e lo snapshot registra il motivo senza
+ * giorni ne' data. Un pagamento non si perde per un tempo di consegna.
+ */
+async function productionEtaForItems(
+  items: ParsedItem[],
+  now: Date = new Date(),
+): Promise<{ productionEtaDays?: number; productionEtaSnapshot: ProductionEtaSnapshot }> {
+  const valid = items.filter((item) => (
+    typeof item.sku === 'string'
+    && item.sku.trim() !== ''
+    && Number.isSafeInteger(item.qty)
+    && item.qty > 0
+  ))
+
+  let estimate = null
+  if (valid.length > 0) {
+    try {
+      estimate = await readProductionQueueEstimate({
+        skus: valid.map((item) => item.sku),
+        pieces: valid.map((item) => item.qty),
+        deps: { useCache: false, now, fetchTimeoutMs: PRODUCTION_ETA_FETCH_TIMEOUT_MS },
+      })
+    } catch {
+      // Il lettore non solleva per contratto; se lo facesse, la promessa manca
+      // ma l'ordine no.
+      estimate = null
+    }
+  }
+
+  const productionEtaSnapshot = buildProductionEtaSnapshot({ estimate, now })
+  return productionEtaSnapshot.state === 'frozen' && productionEtaSnapshot.days !== null
+    ? { productionEtaDays: productionEtaSnapshot.days, productionEtaSnapshot }
+    : { productionEtaSnapshot }
+}
+
 export async function createOrderInCMS(session: Stripe.Checkout.Session): Promise<OrderPersistenceResult> {
   const meta = session.metadata ?? {}
   const declaredOrderRef = getSessionOrderRef(session)
@@ -405,6 +456,11 @@ export async function createOrderInCMS(session: Stripe.Checkout.Session): Promis
         }
       })()
 
+  // Promessa di produzione: ricalcolata ORA, server-side, sulle righe pagate.
+  // Il valore mostrato nel carrello non viene mai riusato: e' una stima del
+  // browser, fatta prima del pagamento.
+  const productionEta = await productionEtaForItems(parsedItems)
+
   const response = await fetch(`${cmsUrl()}/api/orders`, {
     method: 'POST',
     headers: cmsHeaders(),
@@ -428,6 +484,9 @@ export async function createOrderInCMS(session: Stripe.Checkout.Session): Promis
       total,
       shippingCost,
       ...promoSnapshot,
+      // Snapshot write-once: lo congela questo POST, nessun ricalcolo
+      // successivo (nuovi ordini, rimborsi, contatore) lo riscrive.
+      ...productionEta,
       shippingAddress,
       customerLocale: countryToLocale(shippingAddress.country),
       pipelineState: 'received',

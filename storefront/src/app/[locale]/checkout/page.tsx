@@ -18,6 +18,7 @@ import Link from 'next/link'
 import { cmsImageUrl } from '@/lib/cms'
 import { deliveryEstimateAfterNetworkError, formatDeliveryDate } from '@/lib/delivery-estimate'
 import { readMarketingConsentFromCookieString } from '@/lib/meta-consent'
+import { ProductionEtaNote } from '@/components/ProductionEtaNote'
 
 // Postal code format per country
 const POSTAL_CODE_RE: Record<string, RegExp> = {
@@ -1158,6 +1159,14 @@ export default function CheckoutPage() {
 
             {/* Divider */}
             <div className="h-px mb-3" style={{ backgroundColor: 'var(--border)' }} />
+
+            {/* Produzione: giorni promessi per il carrello cosi' com'e' (SKU e
+                quantita' reali). Se la stima non e' disponibile lo dice, senza
+                inventare una data. */}
+            <ProductionEtaNote
+              lines={items.map((item) => ({ sku: item.sku, quantity: item.quantity }))}
+              className="mb-3 rounded-lg px-3 py-2.5 text-sm border"
+            />
 
             {/* Totale */}
             <div className="flex justify-between items-baseline mb-4">

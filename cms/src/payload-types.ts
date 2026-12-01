@@ -494,7 +494,22 @@ export interface Order {
   customerPhone?: string | null;
   total: number;
   shippingCost?: number | null;
+  /**
+   * Promessa corrente. Scritta dal webhook al pagamento; modificabile da Alfred quando la produzione cambia idea.
+   */
   productionEtaDays?: number | null;
+  /**
+   * Congelato dal webhook Stripe al pagamento: giorni, data promessa e righe che li hanno determinati (SKU, formato, quantita, tempo base, giorni di coda). Immutabile: nuovi ordini, rimborsi e ricalcoli della coda non lo riscrivono.
+   */
+  productionEtaSnapshot?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   paymentStatus?: ('pending' | 'paid' | 'failed' | 'refunded' | 'cancelled') | null;
   paymentMethod?: ('bonifico' | 'stripe' | 'manual') | null;
   stripePaymentIntentId?: string | null;
@@ -1206,6 +1221,7 @@ export interface OrdersSelect<T extends boolean = true> {
   total?: T;
   shippingCost?: T;
   productionEtaDays?: T;
+  productionEtaSnapshot?: T;
   paymentStatus?: T;
   paymentMethod?: T;
   stripePaymentIntentId?: T;

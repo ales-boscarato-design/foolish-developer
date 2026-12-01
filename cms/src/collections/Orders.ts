@@ -6,6 +6,7 @@ import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { PROMO_TYPES, PROMO_TYPE_LABELS, isPromoType } from './promoTypes'
 import { formatOrderLineTotal } from '../lib/order-line-amount'
 import { hasServiceAccess, resolveServiceScope } from '../lib/serviceAccess'
+import { freezeProductionEtaSnapshot } from '../lib/order-production-eta'
 
 /** Formato di un codice promo: stessa regex di `PromoCodes.code`, normalizzato in uppercase. */
 const PROMO_CODE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
@@ -333,6 +334,19 @@ const generatePageToken: CollectionBeforeChangeHook = async ({ data, operation }
     data.pageToken = crypto.randomUUID()
   }
   return data
+}
+
+/**
+ * Immutabilita' dello snapshot della promessa di produzione.
+ *
+ * Gira su ogni update, compresi quelli degli hook del CMS e dell'endpoint
+ * Alfred: se il documento salvato ha gia' uno snapshot, quello resta. E' l'unico
+ * modo per garantire che la promessa fatta al pagamento non si sposti quando la
+ * coda cambia.
+ */
+const keepProductionEtaSnapshotFrozen: CollectionBeforeChangeHook = ({ data, originalDoc, operation }) => {
+  if (operation !== 'update') return data
+  return freezeProductionEtaSnapshot(data, originalDoc as Record<string, unknown> | null | undefined)
 }
 
 const ORDER_STRINGS: Record<string, {
@@ -852,7 +866,7 @@ export const Orders: CollectionConfig = {
     },
   ],
   hooks: {
-    beforeChange: [normalizePromoCodeField, normalizeCustomerTelegramId, refuseTelegramLinkTakeover, generatePageToken],
+    beforeChange: [normalizePromoCodeField, normalizeCustomerTelegramId, refuseTelegramLinkTakeover, generatePageToken, keepProductionEtaSnapshotFrozen],
     afterChange: [sendOrderConfirmation, notifyAlfred, notifyAlessandroByEmail, syncCustomer, sendTrackingEmail],
   },
   admin: {
@@ -931,8 +945,26 @@ export const Orders: CollectionConfig = {
       fields: [
         { name: 'total', type: 'number', required: true, label: 'Totale (€)', admin: { width: '33%' } },
         { name: 'shippingCost', type: 'number', label: 'Spedizione (€)', admin: { width: '33%' } },
-        { name: 'productionEtaDays', type: 'number', label: 'ETA produzione (giorni)', admin: { width: '33%' } },
+        {
+          name: 'productionEtaDays',
+          type: 'number',
+          label: 'ETA produzione (giorni)',
+          admin: {
+            width: '33%',
+            description: 'Promessa corrente. Scritta dal webhook al pagamento; modificabile da Alfred quando la produzione cambia idea.',
+          },
+        },
       ],
+    },
+    {
+      name: 'productionEtaSnapshot',
+      type: 'json',
+      label: 'Snapshot promessa di produzione',
+      admin: {
+        readOnly: true,
+        description:
+          'Congelato dal webhook Stripe al pagamento: giorni, data promessa e righe che li hanno determinati (SKU, formato, quantita, tempo base, giorni di coda). Immutabile: nuovi ordini, rimborsi e ricalcoli della coda non lo riscrivono.',
+      },
     },
     {
       type: 'row',
