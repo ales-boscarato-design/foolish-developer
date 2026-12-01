@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { after, test } from 'node:test'
-import { INFINITY_PRODUCT_SLUG, productCardHref } from '../lib/infinity-route'
+import { homeCollectionProducts, INFINITY_PRODUCT_SLUG, productCardHref } from '../lib/infinity-route'
 
 const BASE_URL = 'https://thefoolishbutcher.com'
 const BASE_PRODUCT_SLUG = 't-sheet-dbl'
@@ -56,4 +56,16 @@ test('catalog cards link directly to the locale Infinity landing, and leave othe
     assert.equal(productCardHref(BASE_PRODUCT_SLUG, locale), `/prodotto/${BASE_PRODUCT_SLUG}`)
     assert.equal(productCardHref('foolish-infinity-extra', locale), '/prodotto/foolish-infinity-extra')
   }
+})
+
+test('home grids omit the duplicate Infinity card before choosing their featured product', () => {
+  const infinity = { slug: INFINITY_PRODUCT_SLUG, price: 2 }
+  const base = { slug: BASE_PRODUCT_SLUG, price: 25 }
+  const other = { slug: 'foolish-infinity-extra', price: 12 }
+  const catalog = Object.freeze([infinity, base, other])
+  const home = homeCollectionProducts(catalog)
+  assert.deepEqual(home, [base, other])
+  assert.equal(home[0], base)
+  assert.equal(catalog[0], infinity)
+  assert.deepEqual(homeCollectionProducts([infinity]), [])
 })

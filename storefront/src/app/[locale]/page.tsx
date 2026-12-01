@@ -17,6 +17,7 @@ import { homeFreeShippingBadge } from '@/lib/free-shipping-badge'
 import { listedHomepageReviews as filterListedHomepageReviews } from '@/lib/home-listed-reviews'
 import { SubscriptionBanner } from '@/components/SubscriptionBanner'
 import { InfinityHomeTeaser } from '@/components/InfinityHomeTeaser'
+import { homeCollectionProducts } from '@/lib/infinity-route'
 
 const BASE = 'https://thefoolishbutcher.com'
 const LOCALES = ['it', 'en', 'fr', 'es', 'de'] as const
@@ -150,12 +151,15 @@ export default async function HomePage() {
   // soglia della lingua sta in `shipping.ts`, e qui si inietta nel testo.
   const freeShippingBadge = homeFreeShippingBadge(locale)
   const tFreeShippingBadge = await getTranslations('home.badges.freeShipping')
-  const [tattooProducts, pmuProducts, limitedProducts, homepageReviews] = await Promise.all([
+  const [tattooCatalog, pmuCatalog, limitedCatalog, homepageReviews] = await Promise.all([
     getProducts('tattoo', locale),
     getProducts('pmu', locale),
     getLimitedProducts(locale),
     getHomepageReviews(10),
   ])
+  const tattooProducts = homeCollectionProducts(tattooCatalog)
+  const pmuProducts = homeCollectionProducts(pmuCatalog)
+  const limitedProducts = homeCollectionProducts(limitedCatalog)
 
   const { reviews: listedHomepageReviews, productNames: productNamesMap } = await filterListedHomepageReviews(
     homepageReviews,
@@ -428,9 +432,11 @@ export default async function HomePage() {
               />
             </div>
             <BentoGrid className="grid-cols-2 md:grid-cols-3">
-              <BentoItem span="col-2-row-2" delay={0}>
-                {tattooProducts[0] && <ProductCard product={tattooProducts[0]} className="h-full min-h-[360px] md:min-h-[480px]" />}
-              </BentoItem>
+              {tattooProducts[0] && (
+                <BentoItem span="col-2-row-2" delay={0}>
+                  <ProductCard product={tattooProducts[0]} className="h-full min-h-[360px] md:min-h-[480px]" />
+                </BentoItem>
+              )}
               {tattooProducts.slice(1, 3).map((p, i) => (
                 <BentoItem key={p.id} delay={i * 0.08}>
                   <ProductCard product={p} />
