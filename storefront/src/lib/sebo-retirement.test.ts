@@ -90,11 +90,19 @@ test('la voce di menu e` una sola, "Laboratorio", con l`etichetta decisa per lin
 // ── Navigazione e link interni ──────────────────────────────────────────────────────────
 
 test('la nav ha una sola voce "Laboratorio" e nessun link a /sebo', () => {
+  // Le voci del menu vivono in `nav-links.ts` (estratte da `Nav.tsx` con la voce INFINITY):
+  // la guardia legge la sorgente canonica degli href e il componente che la disegna, cosi'
+  // né un doppione dentro il componente né un ritorno di /sebo possono passare.
   const navSource = read('../components/Nav.tsx')
-  assert.ok(!navSource.includes("'/sebo'"), 'la nav punta ancora a /sebo')
-  const laboratorioLinks = navSource.match(/'\/laboratorio'/g) ?? []
-  assert.equal(laboratorioLinks.length, 1, 'la voce /laboratorio deve comparire una volta sola')
-  assert.ok(navSource.includes("labelKey: 'laboratorio'"), 'la voce deve usare l`etichetta laboratorio')
+  const linksSource = read('./nav-links.ts')
+  for (const [rel, source] of [['components/Nav.tsx', navSource], ['lib/nav-links.ts', linksSource]]) {
+    assert.ok(!source.includes("'/sebo'") && !source.includes('"/sebo"'), `${rel} punta ancora a /sebo`)
+  }
+  const laboratorioInSource = linksSource.match(/'\/laboratorio'/g) ?? []
+  assert.equal(laboratorioInSource.length, 1, 'la voce /laboratorio deve comparire una volta sola in nav-links.ts')
+  const laboratorioInComponent = navSource.match(/'\/laboratorio'/g) ?? []
+  assert.equal(laboratorioInComponent.length, 0, 'Nav.tsx non deve avere una seconda lista con /laboratorio')
+  assert.ok(linksSource.includes("labelKey: 'laboratorio'"), 'la voce deve usare l`etichetta laboratorio')
 })
 
 test('nessun sorgente del prodotto rimanda a /sebo (pagina o asset)', () => {

@@ -6,6 +6,23 @@ import {
 } from './shipping'
 import { prudentialExtraEuPriceCents } from './landed-cost-price'
 import { formatMachineMoneyCents } from './money'
+import {
+  encodeCheckoutItemsMetadata,
+  ITEMS_METADATA_CHUNK_PREFIX,
+  MAX_CHECKOUT_ITEMS,
+  MAX_ITEM_PRICE_CENTS,
+  MAX_ITEM_QUANTITY,
+  MAX_STRIPE_METADATA_VALUE_LENGTH,
+} from './checkout-items-metadata'
+
+// I tetti del carrello vivono nel modulo che serializza le righe nei metadata:
+// qui restano esportati perche' li importano catalogo, affiliati e test.
+export {
+  MAX_CHECKOUT_ITEMS,
+  MAX_ITEM_PRICE_CENTS,
+  MAX_ITEM_QUANTITY,
+  MAX_STRIPE_METADATA_VALUE_LENGTH,
+} from './checkout-items-metadata'
 
 export type PromoType = 'free_shipping' | 'percent_pro' | 'percent' | 'amount' | 'percent_tiered'
 
@@ -87,12 +104,8 @@ export type CheckoutPromoResult =
   | { status: 'valid'; promo: ValidatedPromo; cartSubtotalCents: number }
 
 const PROMO_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{0,63}$/
-export const MAX_CHECKOUT_ITEMS = 50
-export const MAX_ITEM_QUANTITY = 100
-export const MAX_ITEM_PRICE_CENTS = 99_999_999
 export const MAX_CART_SUBTOTAL_CENTS = 99_999_999
 export const MAX_STRIPE_METADATA_KEY_LENGTH = 40
-export const MAX_STRIPE_METADATA_VALUE_LENGTH = 500
 
 const CUSTOMER_FIELD_LIMITS = {
   email: 254,
@@ -539,6 +552,13 @@ export function buildCheckoutMetadata(args: {
   promo?: ValidatedPromo | null
   deliveryEstimateDate?: string
 }): Record<string, string> | null {
+  // Le righe viaggiano in `items_json` finche' ci stanno in un valore; oltre,
+  // il modulo condiviso le divide in blocchi e lascia in `items_json` una copia
+  // completa (SKU, quantita', prezzo) per i lettori della versione precedente.
+  // `null` = nessuna forma leggibile per intero: il chiamante rifiuta l'ordine.
+  const itemsMetadata = encodeCheckoutItemsMetadata(args.chargedProductLines)
+  if (!itemsMetadata) return null
+
   const metadata: Record<string, string> = {
     order_ref: args.orderRef,
     customer_name: args.customer.name,
@@ -550,13 +570,15 @@ export function buildCheckoutMetadata(args: {
     customer_country: args.customer.country,
     customer_address: `${args.customer.address}|${args.customer.city}|${args.customer.postalCode}`,
     customer_phone: args.customer.phone,
-    items_json: JSON.stringify(args.chargedProductLines.map((item) => ({
-      sku: item.sku,
-      qty: item.qty,
-      name: item.name,
-      variantLabel: item.variantLabel,
-      price: item.price,
-    }))),
+    items_json: itemsMetadata.itemsJson,
+  }
+
+  if (itemsMetadata.chunks) {
+    metadata.items_json_format = 'chunks_v1'
+    metadata.items_json_chunks = String(itemsMetadata.chunks.length)
+    itemsMetadata.chunks.forEach((chunk, index) => {
+      metadata[`${ITEMS_METADATA_CHUNK_PREFIX}${index + 1}`] = chunk
+    })
   }
 
   // La provincia esiste solo quando il paese la usa e il cliente l'ha scritta:

@@ -9,11 +9,13 @@
     "lint": "eslint",
     "verify:fonts": "python3 scripts/test-font-contract.py && python3 scripts/verify-font-assets.py",
     "test:orders": "tsx --test src/lib/stripe-orders.test.ts",
+    "test:items-metadata": "tsx --test src/lib/checkout-items-metadata.test.ts",
     "test:order-ref": "tsx --test src/lib/order-ref.test.ts",
     "test:webhook-stripe": "tsx --test src/app/api/webhook/stripe/route.test.ts",
     "test:reorder": "tsx --test src/lib/reorder.test.ts",
     "test:reorder-orders": "tsx --test src/lib/reorder-orders.test.ts",
     "test:emails": "tsx --test src/emails/copy.test.ts",
+    "test:infinity": "tsx --test src/lib/infinity-kit.test.ts src/lib/infinity-assets.test.ts src/app/api/stripe/checkout.infinity.test.ts src/lib/infinity-parts-ui.test.tsx",
     "test:catalog": "tsx --test src/lib/catalog.test.ts",
     "test:legacy-slugs": "tsx --test src/lib/legacy-slugs.test.ts",
     "test:proxy": "tsx --test src/proxy.test.ts && tsx --test src/app/sitemap.test.ts",
@@ -50,7 +52,8 @@
     "test:account-home-wishlist": "tsx --test src/lib/account-home-wishlist.test.ts",
     "test:unlisted": "npm run test:review-products-pagination --silent && tsx --test src/lib/unlisted-listing.test.ts src/lib/unlisted-product-redirect.test.ts src/lib/unlisted-next-router.test.ts src/lib/home-listed-reviews.test.ts src/lib/listed-components.test.ts src/lib/listed-reviews.test.ts src/lib/unlisted-promotion.test.ts src/app/api/stripe/checkout.unlisted.test.ts src/app/api/subscribe/checkout.unlisted.test.ts",
     "test:product-detail": "tsx --test src/components/ProductDetail.test.tsx",
-    "test:promo-bar": "tsx --test src/lib/promo-bar.test.ts"
+    "test:promo-bar": "tsx --test src/lib/promo-bar.test.ts",
+    "test:nav": "tsx --test src/lib/nav-links.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.4",

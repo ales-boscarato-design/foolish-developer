@@ -24,6 +24,7 @@ import {
   resolveRenewalPaymentIntent,
   shouldRetrieveExpandedPayments,
 } from '@/lib/renewal-payment-intent'
+import { readCheckoutItemsMetadata } from '@/lib/checkout-items-metadata'
 
 /**
  * La lettura dell'invoice con `expand[]=payments` non e' riuscita: l'evento
@@ -38,6 +39,18 @@ class RenewalPaymentIntentLookupError extends Error {
 }
 
 export const dynamic = 'force-dynamic'
+
+/**
+ * Righe da mandare all'avviso Telegram. La sessione puo' portare le righe in un
+ * solo valore o in blocchi: nell'avviso viaggia sempre la lista completa (SKU,
+ * quantita', descrizioni), non il blocco che capita. Per un metadata illeggibile
+ * si manda quello che c'e': l'avviso serve a chi deve guardare, non a contabilizzare.
+ */
+function notifiableItemsJson(session: Stripe.Checkout.Session): string | undefined {
+  const itemsMetadata = readCheckoutItemsMetadata(session)
+  if (itemsMetadata.status === 'ok' && itemsMetadata.items.length > 0) return JSON.stringify(itemsMetadata.items)
+  return session.metadata?.items_json
+}
 
 const CMS_URL = () => process.env.PAYLOAD_PUBLIC_URL || 'https://cms-production-1e56.up.railway.app'
 const cmsHeaders = () => ({
@@ -386,7 +399,7 @@ export async function POST(req: NextRequest) {
             currency: session.currency?.toUpperCase(),
             customerEmail: session.customer_email,
             customerName: session.metadata?.customer_name,
-            itemsJson: session.metadata?.items_json,
+            itemsJson: notifiableItemsJson(session),
             cmsError,
             code: err.code,
           })
@@ -410,7 +423,7 @@ export async function POST(req: NextRequest) {
           currency: session.currency?.toUpperCase(),
           customerEmail: session.customer_email,
           customerName: session.metadata?.customer_name,
-          itemsJson: session.metadata?.items_json,
+          itemsJson: notifiableItemsJson(session),
           cmsError,
         })
       } catch (notifyError) {
@@ -513,7 +526,7 @@ export async function POST(req: NextRequest) {
       currency: session.currency?.toUpperCase(),
       customerEmail: session.customer_email,
       customerName: session.metadata?.customer_name,
-      itemsJson: session.metadata?.items_json,
+      itemsJson: notifiableItemsJson(session),
       cmsError: null,
     })
 

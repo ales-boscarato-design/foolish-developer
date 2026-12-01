@@ -97,12 +97,14 @@ jobs:
         working-directory: storefront
         run: |
           npm run test:orders --silent
+          npm run test:items-metadata --silent
           npm run test:order-ref --silent
           npm run test:webhook-stripe --silent
           npm run test:reorder --silent
           npm run test:reorder-orders --silent
           npm run test:emails --silent
           npm run test:catalog --silent
+          npm run test:infinity --silent
           npm run test:legacy-slugs --silent
           npm run test:proxy --silent
           npm run test:promo --silent
@@ -138,6 +140,7 @@ jobs:
           npm run test:account-home-wishlist --silent
           npm run test:product-detail --silent
           npm run test:promo-bar --silent
+          npm run test:nav --silent
       - name: Storefront — build
         working-directory: storefront
         run: npm run build
