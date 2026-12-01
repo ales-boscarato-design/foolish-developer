@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useTranslations } from 'next-intl'
 import { useCart } from '@/lib/cart'
 import type { Product } from '@/lib/cms'
 import { formatMoneyCents } from '@/lib/money'
@@ -23,6 +24,7 @@ const subscribe = () => () => {}
  * di aggiungere al carrello un articolo che il checkout rifiuterebbe.
  */
 export function InfinityParts({ product, parts, locale }: { product: Product; parts: InfinityPartPrice[]; locale: string }) {
+  const t = useTranslations('infinity')
   const mounted = useSyncExternalStore(subscribe, () => true, () => false)
   const [finishId, setFinishId] = useState<InfinityFinishId>(INFINITY_DEFAULT_FINISH_ID)
   const [added, setAdded] = useState<string | null>(null)
@@ -41,7 +43,7 @@ export function InfinityParts({ product, parts, locale }: { product: Product; pa
     return () => fieldset?.removeEventListener('change', update)
   }, [])
 
-  const finish = INFINITY_FINISHES[finishId]
+  const finishLabel = t(`finishes.${finishId}`)
 
   const addPart = (part: InfinityPartPrice) => {
     const selection = infinityPartSelection(product, part.id, finishId)
@@ -52,23 +54,23 @@ export function InfinityParts({ product, parts, locale }: { product: Product; pa
 
   return <>
     <p className="infinity-parts-finish" role="status">
-      Finitura selezionata: <strong>{finish.label}</strong> — vale per cornice e basi. La pelle mantiene il suo colore.
+      {t.rich('parts.selected', { finish: finishLabel, strong: chunks => <strong>{chunks}</strong> })}
     </p>
-    <dl aria-label="Pelle e ricambi acquistabili">
+    <dl aria-label={t('parts.listLabel')}>
       {parts.map(part => {
         const selection = infinityPartSelection(product, part.id, finishId)
         const orderable = selection.state === 'orderable' && selection.variant !== null
         return <div key={part.id}>
-          <dt>{part.label}<small>{part.detail}</small></dt>
+          <dt>{t(`partItems.${part.id}.label`)}<small>{t(`partItems.${part.id}.detail`)}</small></dt>
           <dd>
-            <span>{selection.priceCents === null ? formatMoneyCents('it', part.priceCents) : formatMoneyCents('it', selection.priceCents)}€</span>
+            <span>{formatMoneyCents(locale, selection.priceCents === null ? part.priceCents : selection.priceCents)}€</span>
             <button type="button" onClick={() => addPart(part)} disabled={!mounted || !orderable}>
-              {orderable ? 'Aggiungi al carrello' : 'Non disponibile'}
+              {orderable ? t('parts.addToCart') : t('parts.unavailable')}
             </button>
           </dd>
         </div>
       })}
     </dl>
-    {added && <p className="infinity-parts-added"><a href={`/${locale}/checkout`}>Vai al checkout</a></p>}
+    {added && <p className="infinity-parts-added"><a href={`/${locale}/checkout`}>{t('parts.checkout')}</a></p>}
   </>
 }

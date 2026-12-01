@@ -627,5 +627,171 @@
     "refundedOrders": "Refunded orders",
     "nextTier": "Next commission step at {threshold} of eligible revenue: {missing} to go.",
     "footer": "Private page, updated in real time from the sales ledger. The figures do not include orders that have not been paid yet."
+  },
+  "infinity": {
+    "meta": {
+      "title": "FOOLISH INFINITY — Modular tattoo practice kit",
+      "description": "You can start without knowing where the design will end. Start tattooing on a FOOLISH practice skin."
+    },
+    "hero": {
+      "artLabel": "From the practice skin to the Ogiva frame",
+      "posterAlt": "A single pink FOOLISH practice skin in raking light",
+      "finalAlt": "The same practice skin mounted in the graphite Ogiva frame",
+      "finalCaption": "With the Ogiva frame",
+      "cue": "Scroll to see it take shape",
+      "skip": "Skip to Build your canvas",
+      "title": "You can start without knowing where the design will end.",
+      "body": "Start tattooing on one FOOLISH practice skin. When the design needs more room, join another skin and keep going."
+    },
+    "matter": {
+      "title": "A closer look at the skin.",
+      "body": "The silicone has a matte finish and a fine texture. Watch the skin bend between the fingers and settle flat again when released.",
+      "videoLabel": "A hand bending and flattening the FOOLISH INFINITY practice skin",
+      "videoCaption": "Real footage · 16 sec · no sound",
+      "detail": "Turn the skin over and see how it joins",
+      "skinSize": "One practice skin measures 15 × 15 cm and is 6 mm thick. The size does not include the interlocking edges.",
+      "jointAlt": "Two FOOLISH practice skins before joining along the edge",
+      "jointCaption": "The skins join along their edges."
+    },
+    "turn": {
+      "legend": "Front and back",
+      "front": "Front",
+      "rear": "Back",
+      "rearLogo": "Back · Logo",
+      "frontIndex": "Front",
+      "rearIndex": "Back",
+      "frontAlt": "Front of the pink synthetic practice skin in raking light, with the interlocking edges along the sides",
+      "rearAlt": "Back of the practice skin with the embossed FOOLISH mark",
+      "buttonReady": "Back to the renders",
+      "button3d": "Rotate in 3D",
+      "statusStill": "Rendered view.",
+      "statusLoading": "Loading the skin in 3D…",
+      "statusLost": "3D stopped. Front and back stay visible in the renders.",
+      "statusHint": "Use Front and Back to turn the practice skin.",
+      "statusUnavailable": "3D is not available here. You can see the logo in the back render."
+    },
+    "gallery": {
+      "title": "From canvas to wall.",
+      "imageAlt": "Infinity Gallery visualisation: blackwork dragon in a black frame",
+      "caption": "Infinity Gallery · 3D visualisation",
+      "filmSummary": "Watch the film · 41 sec",
+      "filmLabel": "Infinity Gallery film",
+      "filmNote": "The video has a soundtrack. Nothing plays automatically.",
+      "filmNoscript": "Open the Infinity Gallery film"
+    },
+    "builder": {
+      "title": "Build your canvas.",
+      "intro": "Choose how many skins to join and the finish for the frame and bases.",
+      "priceLink": "See all prices",
+      "legend": "Choose the size and the finish",
+      "formatsLabel": "Size",
+      "finishLabel": "Frame and base finish",
+      "kitComplete": "Complete kit",
+      "priceUnavailable": "Price not available",
+      "caption": "Measurements refer to the canvas without the frame. The finish applies to the frame and the bases, not to the skin. On the back, the bases match the frame finish. Rendered colours are indicative: physical samples are authoritative.",
+      "renderAlt": "{cells} with Ogiva frame: {finish}",
+      "renderAltIndicative": "{cells} with Ogiva frame: {finish}, indicative image",
+      "canvasLabel": "3D model. Use the arrow keys to rotate the view",
+      "unavailable": "Unavailable",
+      "lowStock": "Last {count} pieces",
+      "lowStockNoQty": "Last pieces",
+      "available": "Available",
+      "addToCart": "Add to cart",
+      "checkout": "Go to checkout"
+    },
+    "prices": {
+      "title": "Prices for kits and spare parts",
+      "kits": "Complete kits",
+      "kitsNote": "Practice skins with a base and one Ogiva frame for the whole canvas.",
+      "kitsListLabel": "Complete kit prices",
+      "parts": "Practice skin and spare parts",
+      "partsNote": "The practice skin is sold with its base. A loose base is a spare part. Fasteners are included in the price of each Ogiva side.",
+      "pending": "Not on sale yet."
+    },
+    "parts": {
+      "selected": "Selected finish: <strong>{finish}</strong> — applies to the frame and the bases. The practice skin keeps its own colour.",
+      "listLabel": "Practice skins and spare parts available",
+      "addToCart": "Add to cart",
+      "unavailable": "Unavailable",
+      "checkout": "Go to checkout"
+    },
+    "kit": {
+      "summary": "What is in the kit",
+      "body": "Every practice skin has a support base. The bases join to each other and a single frame surrounds the whole canvas.",
+      "sixLabel": "6 skins · 3×2",
+      "sixDetail": "6 practice skins, 6 bases, 10 sides and 4 corners. For assembly: 20 cassettes, 20 pins and 20 keys.",
+      "nineLabel": "9 skins · 3×3",
+      "nineDetail": "9 practice skins, 9 bases, 12 sides and 4 corners. For assembly: 24 cassettes, 24 pins and 24 keys."
+    },
+    "assembly": {
+      "summary": "How the Ogiva frame is assembled",
+      "step1Title": "Build the perimeter.",
+      "step1Body": "Four sides and four corners join to make the 1×1 size.",
+      "step2Title": "Place the skin.",
+      "step2Body": "Fix the support cassettes with the pins. Insert the skin, then the cassettes that hold it and their pins.",
+      "step3Title": "Close it from the back.",
+      "step3Body": "Insert the base from behind and slide the keys into the guides.",
+      "caption": "The video shows how to mount one practice skin in the frame. Wall mounting is not shown.",
+      "explodedAlt": "Exploded Ogiva 1×1 frame: sides, corners, practice skin, cassettes, pins and base plate",
+      "videoSummary": "Watch the assembly · 10 sec",
+      "videoLabel": "Technical animation without sound showing the assembly of the Ogiva 1×1 frame",
+      "noscript": "Open the assembly video"
+    },
+    "stage": {
+      "view3d": "View in 3D",
+      "loading3d": "Loading 3D…",
+      "backToImages": "Back to the images",
+      "top": "Top view",
+      "orbit": "Three-quarter",
+      "rear": "Rear view",
+      "statusStill": "Still view.",
+      "statusLoading": "Loading the model…",
+      "statusDrag": "Drag to turn the frame.",
+      "statusLost": "3D stopped. The product views stay available.",
+      "statusUnavailable": "3D is not available. You can continue with the images."
+    },
+    "formats": {
+      "single": "1 skin · 15 × 15 cm",
+      "long": "3 skins · 45 × 15 cm",
+      "square": "4 skins · 30 × 30 cm",
+      "wide": "6 skins · 45 × 30 cm",
+      "grid": "9 skins · 45 × 45 cm"
+    },
+    "finishes": {
+      "avorio": "Ivory white",
+      "grafite": "Matte black",
+      "legno": "Light wood"
+    },
+    "partItems": {
+      "skin": {
+        "label": "Practice skin with base",
+        "detail": "One practice skin with its base."
+      },
+      "base": {
+        "label": "Replacement base",
+        "detail": "For a practice skin already in use."
+      },
+      "side": {
+        "label": "Ogiva side with fasteners",
+        "detail": "2 cassettes, 2 pins and 2 keys included."
+      },
+      "corner": {
+        "label": "Ogiva corner",
+        "detail": "To close the frame perimeter."
+      }
+    },
+    "delivery": {
+      "promiseItaly": "{productionDays} working days of production + {transitDays} working days estimated for delivery in Italy. The exact date is calculated at checkout for your destination.",
+      "promise": "{productionDays} working days of production. Delivery is calculated at checkout for your destination."
+    },
+    "footer": "FOOLISH INFINITY · Modular canvas kit",
+    "teaser": {
+      "kicker": "FOOLISH INFINITY",
+      "titleStart": "Start with one skin.",
+      "titleEnd": "Keep the design going.",
+      "body": "Join more skins and give your tattoo the room it needs.",
+      "cta": "Discover FOOLISH INFINITY",
+      "posterAlt": "A FOOLISH INFINITY practice skin with interlocking edges"
+    }
   }
 }

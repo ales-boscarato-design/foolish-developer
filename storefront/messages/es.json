@@ -627,5 +627,171 @@
     "refundedOrders": "Pedidos reembolsados",
     "nextTier": "Próximo aumento de comisión a {threshold} de facturación elegible: faltan {missing}.",
     "footer": "Página privada, actualizada en tiempo real desde el registro de ventas. Las cifras no incluyen los pedidos que aún no se han pagado."
+  },
+  "infinity": {
+    "meta": {
+      "title": "FOOLISH INFINITY — Kit modular para practicar tatuaje",
+      "description": "Puedes empezar sin saber dónde terminará el diseño. Empieza a tatuar sobre una piel de práctica FOOLISH."
+    },
+    "hero": {
+      "artLabel": "De la piel de práctica al marco Ogiva",
+      "posterAlt": "Piel FOOLISH rosada sola, con luz rasante",
+      "finalAlt": "La misma piel montada en el marco Ogiva grafito",
+      "finalCaption": "Con marco Ogiva",
+      "cue": "Desplázate para ver cómo toma forma",
+      "skip": "Ir a «Compón tu lienzo»",
+      "title": "Puedes empezar sin saber dónde terminará el diseño.",
+      "body": "Empieza a tatuar sobre una piel de práctica FOOLISH. Cuando el diseño te pida más espacio, une otra piel y sigue."
+    },
+    "matter": {
+      "title": "La piel, de cerca.",
+      "body": "La silicona es mate y tiene un grano fino. Fíjate en cómo se dobla la piel entre los dedos y vuelve a quedar plana al soltarla.",
+      "videoLabel": "Una mano dobla y extiende la piel de práctica FOOLISH INFINITY",
+      "videoCaption": "Grabación real · 16 s · sin audio",
+      "detail": "Dale la vuelta a la piel y mira cómo encaja",
+      "skinSize": "Una piel de práctica mide 15 × 15 cm y tiene 6 mm de grosor. La medida no incluye los bordes de encaje.",
+      "jointAlt": "Dos pieles FOOLISH antes de unirse por el borde",
+      "jointCaption": "Las pieles se unen por los bordes."
+    },
+    "turn": {
+      "legend": "Cara y dorso",
+      "front": "Cara",
+      "rear": "Dorso",
+      "rearLogo": "Dorso · Logo",
+      "frontIndex": "Cara",
+      "rearIndex": "Dorso",
+      "frontAlt": "Cara de la piel sintética rosada con luz rasante y los encajes en los bordes",
+      "rearAlt": "Dorso de la piel con la marca FOOLISH grabada",
+      "buttonReady": "Volver a las imágenes",
+      "button3d": "Girar en 3D",
+      "statusStill": "Vista fija.",
+      "statusLoading": "Cargando la piel en 3D…",
+      "statusLost": "3D interrumpido. Cara y dorso siguen visibles en las imágenes.",
+      "statusHint": "Usa Cara y Dorso para girar la piel.",
+      "statusUnavailable": "3D no disponible aquí. Puedes ver el logo en la imagen del dorso."
+    },
+    "gallery": {
+      "title": "Del lienzo a la pared.",
+      "imageAlt": "Visualización de la Sala Infinity: dragón blackwork en un marco negro",
+      "caption": "Sala Infinity · visualización 3D",
+      "filmSummary": "Ver el vídeo · 41 s",
+      "filmLabel": "Vídeo de la Sala Infinity",
+      "filmNote": "El vídeo incluye banda sonora. No se reproduce automáticamente.",
+      "filmNoscript": "Abrir el vídeo de la Sala Infinity"
+    },
+    "builder": {
+      "title": "Compón tu lienzo.",
+      "intro": "Elige cuántas pieles quieres unir y el acabado del marco y las bases.",
+      "priceLink": "Ver todos los precios",
+      "legend": "Elige el formato y el acabado",
+      "formatsLabel": "Formato",
+      "finishLabel": "Acabado del marco y las bases",
+      "kitComplete": "Kit completo",
+      "priceUnavailable": "Precio no disponible",
+      "caption": "Las medidas se refieren al lienzo sin marco. El acabado afecta al marco y las bases, no a la piel. En el dorso, las bases siguen el acabado del marco. Los tonos de las imágenes son orientativos: mandan las muestras físicas.",
+      "renderAlt": "{cells} con marco Ogiva: {finish}",
+      "renderAltIndicative": "{cells} con marco Ogiva: {finish}, imagen orientativa",
+      "canvasLabel": "Modelo 3D. Usa las flechas para girar la vista",
+      "unavailable": "No disponible",
+      "lowStock": "Últimas {count} unidades",
+      "lowStockNoQty": "Últimas unidades",
+      "available": "Disponible",
+      "addToCart": "Añadir al carrito",
+      "checkout": "Ir al pago"
+    },
+    "prices": {
+      "title": "Precios de los kits y los recambios",
+      "kits": "Kits completos",
+      "kitsNote": "Pieles con base y un marco Ogiva para todo el lienzo.",
+      "kitsListLabel": "Precios de los kits completos",
+      "parts": "Piel y recambios",
+      "partsNote": "La piel se vende con su base. La base suelta es un recambio. Las fijaciones están incluidas en el precio del lado Ogiva.",
+      "pending": "Todavía no está a la venta."
+    },
+    "parts": {
+      "selected": "Acabado seleccionado: <strong>{finish}</strong> — vale para el marco y las bases. La piel mantiene su color.",
+      "listLabel": "Pieles y recambios disponibles",
+      "addToCart": "Añadir al carrito",
+      "unavailable": "No disponible",
+      "checkout": "Ir al pago"
+    },
+    "kit": {
+      "summary": "Qué incluye el kit",
+      "body": "Cada piel tiene una base de soporte. Las bases se unen entre sí y un solo marco rodea todo el lienzo.",
+      "sixLabel": "6 pieles · 3×2",
+      "sixDetail": "6 pieles, 6 bases, 10 lados y 4 esquinas. Para el montaje: 20 casetes, 20 pernos y 20 llaves.",
+      "nineLabel": "9 pieles · 3×3",
+      "nineDetail": "9 pieles, 9 bases, 12 lados y 4 esquinas. Para el montaje: 24 casetes, 24 pernos y 24 llaves."
+    },
+    "assembly": {
+      "summary": "Cómo se monta el marco Ogiva",
+      "step1Title": "Compón el perímetro.",
+      "step1Body": "Cuatro lados y cuatro esquinas se unen para el formato 1×1.",
+      "step2Title": "Coloca la piel.",
+      "step2Body": "Fija los casetes de apoyo con los pernos. Inserta la piel, luego los casetes que la sujetan y sus pernos.",
+      "step3Title": "Cierra por detrás.",
+      "step3Body": "Inserta la base por detrás y desliza las llaves en las guías.",
+      "caption": "El vídeo muestra cómo montar una piel en el marco. La fijación a la pared no está ilustrada.",
+      "explodedAlt": "Marco Ogiva 1×1 despiezado: lados, esquinas, piel, casetes, pernos y placa base",
+      "videoSummary": "Ver el montaje · 10 s",
+      "videoLabel": "Animación técnica sin audio del montaje del marco Ogiva 1×1",
+      "noscript": "Abrir el vídeo de montaje"
+    },
+    "stage": {
+      "view3d": "Ver en 3D",
+      "loading3d": "Cargando 3D…",
+      "backToImages": "Volver a las imágenes",
+      "top": "Desde arriba",
+      "orbit": "Tres cuartos",
+      "rear": "Desde atrás",
+      "statusStill": "Vista fija.",
+      "statusLoading": "Cargando el modelo…",
+      "statusDrag": "Arrastra para girar el marco.",
+      "statusLost": "3D interrumpido. Las vistas del producto siguen disponibles.",
+      "statusUnavailable": "El 3D no está disponible. Puedes seguir con las imágenes."
+    },
+    "formats": {
+      "single": "1 piel · 15 × 15 cm",
+      "long": "3 pieles · 45 × 15 cm",
+      "square": "4 pieles · 30 × 30 cm",
+      "wide": "6 pieles · 45 × 30 cm",
+      "grid": "9 pieles · 45 × 45 cm"
+    },
+    "finishes": {
+      "avorio": "Blanco marfil",
+      "grafite": "Negro mate",
+      "legno": "Madera clara"
+    },
+    "partItems": {
+      "skin": {
+        "label": "Piel de práctica con base",
+        "detail": "Una piel con su base."
+      },
+      "base": {
+        "label": "Base de recambio",
+        "detail": "Para una piel ya en uso."
+      },
+      "side": {
+        "label": "Lado Ogiva con fijaciones",
+        "detail": "2 casetes, 2 pernos y 2 llaves incluidos."
+      },
+      "corner": {
+        "label": "Esquina Ogiva",
+        "detail": "Para cerrar el perímetro del marco."
+      }
+    },
+    "delivery": {
+      "promiseItaly": "{productionDays} días laborables de producción + {transitDays} días laborables estimados para la entrega en Italia. La fecha exacta se calcula al finalizar el pedido según el destino.",
+      "promise": "{productionDays} días laborables de producción. El envío se calcula al finalizar el pedido según el destino."
+    },
+    "footer": "FOOLISH INFINITY · Kit de lienzo modular",
+    "teaser": {
+      "kicker": "FOOLISH INFINITY",
+      "titleStart": "Empieza con una piel.",
+      "titleEnd": "Sigue con el diseño.",
+      "body": "Une más pieles y dale al tatuaje el espacio que necesita.",
+      "cta": "Descubre FOOLISH INFINITY",
+      "posterAlt": "Una piel FOOLISH INFINITY con los bordes de encaje"
+    }
   }
 }

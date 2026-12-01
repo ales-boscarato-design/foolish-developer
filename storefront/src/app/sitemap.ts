@@ -8,6 +8,7 @@ const STATIC_ROUTES = [
   '',
   '/tattoo',
   '/pmu',
+  '/infinity',
   '/limited',
   '/laboratorio',
   '/contatti',

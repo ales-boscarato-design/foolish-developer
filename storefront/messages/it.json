@@ -627,5 +627,171 @@
     "refundedOrders": "Ordini rimborsati",
     "nextTier": "Prossimo aumento di commissione a {threshold} di fatturato eleggibile: mancano {missing}.",
     "footer": "Pagina privata, aggiornata in tempo reale dal registro vendite. I numeri non includono gli ordini non ancora pagati."
+  },
+  "infinity": {
+    "meta": {
+      "title": "FOOLISH INFINITY — Kit tela componibile",
+      "description": "Puoi iniziare senza sapere dove finirà il disegno. Comincia a tatuare su una pelle FOOLISH."
+    },
+    "hero": {
+      "artLabel": "Dalla pelle alla cornice Ogiva",
+      "posterAlt": "Pelle FOOLISH rosata da sola, in luce radente",
+      "finalAlt": "La stessa pelle montata nella cornice Ogiva grafite",
+      "finalCaption": "Con cornice Ogiva",
+      "cue": "Scorri per vedere come prende forma",
+      "skip": "Vai a «Componi la tua tela»",
+      "title": "Puoi iniziare senza sapere dove finirà il disegno.",
+      "body": "Comincia a tatuare su una pelle FOOLISH. Quando il disegno chiede spazio, unisci un’altra pelle e continua."
+    },
+    "matter": {
+      "title": "La pelle, da vicino.",
+      "body": "Il silicone è opaco e ha una grana fine. Guarda come la pelle si piega tra le dita e come si distende quando la mano la lascia.",
+      "videoLabel": "Una mano piega e distende la pelle FOOLISH INFINITY",
+      "videoCaption": "Ripresa reale · 16 s · senza audio",
+      "detail": "Gira la pelle, guarda come si unisce",
+      "skinSize": "Una pelle misura 15 × 15 cm, con 6 mm di spessore. Il formato non include le sporgenze dei bordi.",
+      "jointAlt": "Due pelli FOOLISH prima di unirsi lungo il bordo",
+      "jointCaption": "Le pelli si uniscono lungo il bordo."
+    },
+    "turn": {
+      "legend": "Fronte e retro",
+      "front": "Fronte",
+      "rear": "Retro",
+      "rearLogo": "Retro · Logo",
+      "frontIndex": "Fronte",
+      "rearIndex": "Retro",
+      "frontAlt": "Fronte della pelle sintetica rosata in luce radente, con gli incastri lungo i bordi",
+      "rearAlt": "Retro della pelle con il marchio FOOLISH inciso",
+      "buttonReady": "Torna ai render",
+      "button3d": "Ruota in 3D",
+      "statusStill": "Vista renderizzata.",
+      "statusLoading": "Caricamento della pelle in 3D…",
+      "statusLost": "3D interrotto. Fronte e retro restano visibili nei render.",
+      "statusHint": "Usa Fronte e Retro per girare la pelle.",
+      "statusUnavailable": "3D non disponibile qui. Puoi vedere il logo nel render del retro."
+    },
+    "gallery": {
+      "title": "Dalla tela alla parete.",
+      "imageAlt": "Visualizzazione della Sala Infinity: drago blackwork in una cornice nera",
+      "caption": "Sala Infinity · ambientazione 3D",
+      "filmSummary": "Guarda il film · 41 s",
+      "filmLabel": "Film Sala Infinity",
+      "filmNote": "Il video include una colonna sonora. Nessuna riproduzione automatica.",
+      "filmNoscript": "Apri il film della Sala Infinity"
+    },
+    "builder": {
+      "title": "Componi la tua tela.",
+      "intro": "Scegli quante pelli unire e la finitura di cornice e basi.",
+      "priceLink": "Vedi tutti i prezzi",
+      "legend": "Scegli il formato e la finitura",
+      "formatsLabel": "Formato",
+      "finishLabel": "Finitura di cornice e basi",
+      "kitComplete": "Kit completo",
+      "priceUnavailable": "Prezzo non disponibile",
+      "caption": "Le misure si riferiscono alla tela senza cornice. La finitura riguarda la cornice e le basi, non la pelle. Sul retro, le basi riprendono la finitura della cornice. Le tonalità dei render sono indicative: fanno fede i campioni fisici.",
+      "renderAlt": "{cells} con cornice Ogiva: {finish}",
+      "renderAltIndicative": "{cells} con cornice Ogiva: {finish}, immagine indicativa",
+      "canvasLabel": "Modello 3D. Usa le frecce per ruotare la vista",
+      "unavailable": "Non disponibile",
+      "lowStock": "Ultimi {count} pezzi",
+      "lowStockNoQty": "Ultimi pezzi",
+      "available": "Disponibile",
+      "addToCart": "Aggiungi al carrello",
+      "checkout": "Vai al checkout"
+    },
+    "prices": {
+      "title": "Prezzi, dai kit ai ricambi",
+      "kits": "Kit completi",
+      "kitsNote": "Pelli con base e una cornice Ogiva per tutta la tela.",
+      "kitsListLabel": "Prezzi dei kit completi",
+      "parts": "Pelle e ricambi",
+      "partsNote": "La pelle si vende con la sua base. La base sfusa è un ricambio. I fissaggi sono compresi nel prezzo del lato Ogiva.",
+      "pending": "Non ancora in vendita."
+    },
+    "parts": {
+      "selected": "Finitura selezionata: <strong>{finish}</strong> — vale per cornice e basi. La pelle mantiene il suo colore.",
+      "listLabel": "Pelle e ricambi acquistabili",
+      "addToCart": "Aggiungi al carrello",
+      "unavailable": "Non disponibile",
+      "checkout": "Vai al checkout"
+    },
+    "kit": {
+      "summary": "Cosa trovi nel kit",
+      "body": "Ogni pelle ha una base di supporto. Le basi si uniscono tra loro e una sola cornice circonda tutta la tela.",
+      "sixLabel": "6 pelli · 3×2",
+      "sixDetail": "6 pelli, 6 basi, 10 lati e 4 angoli. Per il montaggio: 20 cassette, 20 perni e 20 chiavi.",
+      "nineLabel": "9 pelli · 3×3",
+      "nineDetail": "9 pelli, 9 basi, 12 lati e 4 angoli. Per il montaggio: 24 cassette, 24 perni e 24 chiavi."
+    },
+    "assembly": {
+      "summary": "Come si monta la cornice Ogiva",
+      "step1Title": "Componi il perimetro.",
+      "step1Body": "Quattro lati e quattro angoli si uniscono per il formato 1×1.",
+      "step2Title": "Posiziona la pelle.",
+      "step2Body": "Fissa le cassette di appoggio con i perni. Inserisci la pelle, poi le cassette che la trattengono e i relativi perni.",
+      "step3Title": "Chiudi dal retro.",
+      "step3Body": "Inserisci la base da dietro e fai scorrere le chiavi nelle guide.",
+      "caption": "Il video mostra come montare una pelle nella cornice. Il fissaggio a parete non è illustrato.",
+      "explodedAlt": "Cornice Ogiva 1×1 in esploso: lati, angoli, pelle, cassette, perni e basetta",
+      "videoSummary": "Guarda il montaggio · 10 s",
+      "videoLabel": "Animazione tecnica senza audio del montaggio della cornice Ogiva 1×1",
+      "noscript": "Apri il video di montaggio"
+    },
+    "stage": {
+      "view3d": "Guarda in 3D",
+      "loading3d": "Caricamento 3D…",
+      "backToImages": "Torna alle immagini",
+      "top": "Dall’alto",
+      "orbit": "Tre quarti",
+      "rear": "Da dietro",
+      "statusStill": "Vista da fermo.",
+      "statusLoading": "Caricamento del modello…",
+      "statusDrag": "Trascina per girare il quadro.",
+      "statusLost": "3D interrotto. Le viste del prodotto restano disponibili.",
+      "statusUnavailable": "Il 3D non è disponibile. Puoi continuare con le immagini."
+    },
+    "formats": {
+      "single": "1 pelle · 15 × 15 cm",
+      "long": "3 pelli · 45 × 15 cm",
+      "square": "4 pelli · 30 × 30 cm",
+      "wide": "6 pelli · 45 × 30 cm",
+      "grid": "9 pelli · 45 × 45 cm"
+    },
+    "finishes": {
+      "avorio": "Bianco avorio",
+      "grafite": "Nero opaco",
+      "legno": "Legno chiaro"
+    },
+    "partItems": {
+      "skin": {
+        "label": "Pelle Infinity con base",
+        "detail": "Una pelle con la sua base."
+      },
+      "base": {
+        "label": "Base di ricambio",
+        "detail": "Per una pelle già in uso."
+      },
+      "side": {
+        "label": "Lato Ogiva con fissaggi",
+        "detail": "2 cassette, 2 perni e 2 chiavi inclusi."
+      },
+      "corner": {
+        "label": "Angolo Ogiva",
+        "detail": "Per chiudere il perimetro della cornice."
+      }
+    },
+    "delivery": {
+      "promiseItaly": "{productionDays} giorni lavorativi di produzione + {transitDays} giorni lavorativi stimati per la consegna in Italia. La data esatta si calcola al checkout in base alla destinazione.",
+      "promise": "{productionDays} giorni lavorativi di produzione. La consegna si calcola al checkout in base alla destinazione."
+    },
+    "footer": "FOOLISH INFINITY · Kit tela componibile",
+    "teaser": {
+      "kicker": "FOOLISH INFINITY",
+      "titleStart": "Parti da una pelle.",
+      "titleEnd": "Continua il disegno.",
+      "body": "Unisci più pelli e dai al tatuaggio lo spazio che ti serve.",
+      "cta": "Scopri FOOLISH INFINITY",
+      "posterAlt": "Una pelle FOOLISH INFINITY con i bordi a incastro"
+    }
   }
 }

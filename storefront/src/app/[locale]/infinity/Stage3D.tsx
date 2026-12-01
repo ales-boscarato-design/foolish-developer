@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslations } from 'next-intl'
 
 type Pose = 'top' | 'orbit' | 'rear'
 
@@ -64,6 +65,7 @@ const readFrameColor = () => document.querySelector<HTMLInputElement>('[name=fra
 const noopSubscribe = () => () => {}
 
 export function Stage3D() {
+  const t = useTranslations('infinity.stage')
   // Il blocco azioni resta nascosto nell'HTML servito: senza JavaScript non deve
   // comparire un bottone inerte (stessa scelta dell'artefatto approvato). Lo snapshot
   // server è `false`, quello client `true`: nessun setState in un effetto.
@@ -156,7 +158,7 @@ export function Stage3D() {
   const toggle = async () => {
     if (handleRef.current) {
       goStatic()
-      setStatus('Vista da fermo.')
+      setStatus(t('statusStill'))
       return
     }
     const stageEl = stage()
@@ -167,7 +169,7 @@ export function Stage3D() {
     if (busyRef.current) return
     busyRef.current = true
     setMode('loading')
-    setStatus('Caricamento del modello…')
+    setStatus(t('statusLoading'))
     if (enable) {
       restoreFocusRef.current = document.activeElement === enable
       enable.disabled = true
@@ -191,16 +193,16 @@ export function Stage3D() {
           const container = canvasBox()
           if (container) container.hidden = true
           setMode('static')
-          setStatus('3D interrotto. Le viste del prodotto restano disponibili.')
+          setStatus(t('statusLost'))
         },
       })
       handleRef.current = handle
       stageEl.dataset.mode = 'ready'
       setMode('ready')
-      setStatus('Trascina per girare il quadro.')
+      setStatus(t('statusDrag'))
     } catch {
       goStatic()
-      setStatus('Il 3D non è disponibile. Puoi continuare con le immagini.')
+      setStatus(t('statusUnavailable'))
     } finally {
       busyRef.current = false
       releaseToggle()
@@ -210,7 +212,7 @@ export function Stage3D() {
   return (
     <div className="actions" id="actions" hidden={!mounted}>
       <button type="button" id="enable" ref={enableRef} onClick={toggle} aria-busy={mode === 'loading'}>
-        {mode === 'loading' ? 'Caricamento 3D…' : mode === 'ready' ? 'Torna alle immagini' : 'Guarda in 3D'}
+        {mode === 'loading' ? t('loading3d') : mode === 'ready' ? t('backToImages') : t('view3d')}
       </button>
       <button
         type="button"
@@ -218,7 +220,7 @@ export function Stage3D() {
         hidden={mode !== 'ready'}
         onClick={() => handleRef.current?.pose('top')}
       >
-        Dall’alto
+        {t('top')}
       </button>
       <button
         type="button"
@@ -226,10 +228,10 @@ export function Stage3D() {
         hidden={mode !== 'ready'}
         onClick={() => handleRef.current?.pose('orbit')}
       >
-        Tre quarti
+        {t('orbit')}
       </button>
       <button type="button" id="rear" hidden={mode !== 'ready'} onClick={() => handleRef.current?.pose('rear')}>
-        Da dietro
+        {t('rear')}
       </button>
       <p id="status" role="status">
         {status}
