@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next'
 import { getProducts } from '@/lib/cms'
-import { INFINITY_LANDING_PATH, INFINITY_PRODUCT_SLUG } from '@/lib/infinity-route'
+import { INFINITY_PRODUCT_SLUG } from '@/lib/infinity-route'
 
 const BASE_URL = process.env.STOREFRONT_URL || 'https://thefoolishbutcher.com'
 const LOCALES = ['it', 'en', 'fr', 'es', 'de'] as const
@@ -9,7 +9,7 @@ const STATIC_ROUTES = [
   '',
   '/tattoo',
   '/pmu',
-  INFINITY_LANDING_PATH,
+  '/infinity',
   '/limited',
   '/laboratorio',
   '/contatti',
