@@ -120,17 +120,22 @@
     "promoCodePlaceholder": "CODE PROMO",
     "promoApply": "Appliquer",
     "promoFreeShipping": "✓ Livraison gratuite appliquée",
-    "shippingVerifiedNote": "Prix vérifié sur le devis de dédouanement : il comprend le transport, les droits, la TVA à l'importation et les frais DDP.",
-    "shippingPrudentialNote": "Estimation prudente, dédouanement inclus (transport, droits, TVA à l'importation, frais DDP) : le devis exact est vérifié avant l'expédition.",
+    "shippingVerifiedNote": "Prix vérifié sur le devis d'expédition de l'option choisie.",
+    "shippingPrudentialNote": "Estimation prudente du transport pour l'option choisie : le devis exact est vérifié avant l'expédition.",
     "promoFreeShippingShort": "Livraison gratuite",
     "promoFreeShippingNotApplicable": "non applicable à cette destination",
     "shippingQuoteRequired": "À devis",
-    "shippingQuoteRequiredNote": "Pour cette destination, la livraison est chiffrée dédouanement inclus (transport, droits de douane, TVA à l'importation, frais DDP) : écrivez-nous avant de payer.",
+    "shippingQuoteRequiredNote": "Pour cette destination, l'expédition est chiffrée avant le paiement : écrivez-nous.",
     "promoInvalid": "Code invalide",
     "promoInvalidExpired": "Code invalide ou expiré",
     "promoRemove": "Supprimer",
     "promoProDiscount": "Réduction Pro {percent}%",
-    "promoProActive": "✓ Réduction Pro {percent}% appliquée"
+    "promoProActive": "✓ Réduction Pro {percent}% appliquée",
+    "importModeTitle": "Comment payer les droits de douane et la TVA à l'importation",
+    "importModeDapLabel": "Les droits de douane et la TVA à l'importation sont payés au transporteur à la livraison. Ici, vous ne payez que le transport.",
+    "importModeDdpLabel": "Aucun frais à la livraison : nous payons les droits de douane et la TVA à l'importation. C'est plus cher.",
+    "importModeUkBelowThresholdNote": "Pour les envois au Royaume-Uni en dessous de 135 £ de marchandise, nous ne pouvons pas finaliser la commande en ligne (TVA britannique à percevoir au paiement). Écrivez-nous, nous trouverons une solution.",
+    "importModeUnavailableNote": "Pour cette destination, nous ne pouvons pas finaliser la commande en ligne : écrivez-nous, nous établirons le devis avant le paiement."
   },
   "grazie": {
     "title": "Commande reçue.",
@@ -255,7 +260,7 @@
         "title": "Gratuit au-dessus de {amount}€",
         "body": "Livraison gratuite sur la valeur des articles de la commande",
         "titleExtraEu": "Livraison calculée selon la destination",
-        "bodyExtraEu": "Droits de douane et TVA à l'importation inclus dans le prix de livraison"
+        "bodyExtraEu": "Droits de douane et TVA à l'importation payés par le destinataire à la livraison"
       }
     },
     "cards": {

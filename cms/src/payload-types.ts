@@ -515,6 +515,10 @@ export interface Order {
   promoCode?: string | null;
   promoType?: ('free_shipping' | 'percent_pro' | 'percent' | 'amount' | 'percent_tiered') | null;
   promoDiscountCents?: number | null;
+  /**
+   * Per le spedizioni extra-UE: DAP = la pratica NON deve includere una fattura doganale pagata da noi; DDP = fattura doganale di checkout. Vuoto sugli ordini IT/UE e storici.
+   */
+  importMode?: ('dap' | 'ddp') | null;
   lineItems:
     | {
         [k: string]: unknown;
@@ -1217,6 +1221,7 @@ export interface OrdersSelect<T extends boolean = true> {
   promoCode?: T;
   promoType?: T;
   promoDiscountCents?: T;
+  importMode?: T;
   lineItems?: T;
   trackingNumber?: T;
   trackingCarrier?: T;

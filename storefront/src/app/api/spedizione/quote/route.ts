@@ -7,8 +7,12 @@
  * carrello il PREZZO, non il costo: la scomposizione del costo non esce dal
  * server se non per i campi che servono a mostrare l'avviso.
  *
- * Lo stesso percorso di risoluzione e' usato dal checkout: quello che il cliente
- * vede e quello che paga nascono dallo stesso calcolo (`resolveExtraEuShipping`).
+ * Dal 01/12/2026 la risposta porta anche le DUE modalita' doganali dichiarate dal
+ * servizio (`modes`): DAP (dazi e IVA al destinatario, alla consegna) e DDP
+ * (tutto incluso). Il carrello le mostra e il cliente sceglie; il `price_cents`
+ * di ciascuna e' quello che il checkout addebita se il cliente sceglie quella
+ * modalita'. Lo stesso percorso di risoluzione e' usato dal checkout: quello che
+ * il cliente vede e quello che paga nascono dallo stesso calcolo.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
@@ -18,10 +22,11 @@ import { getShippingZone, isAllowedShippingCountry } from '@/lib/shipping'
 import {
   cartFingerprint,
   isPackSku,
-  resolveExtraEuShipping,
+  resolveExtraEuShippingOutcome,
   signQuoteToken,
   type ExtraEuShippingResolution,
 } from '@/lib/landed-cost'
+import { checkUkImportRule, purchasableModes, ukGbpPerEurRate } from '@/lib/import-mode'
 
 export const dynamic = 'force-dynamic'
 
@@ -118,6 +123,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Carrello non valido' }, { status: 400 })
   }
 
+  // Regno Unito sotto £135: non si vende, in NESSUNA modalita'. Sotto quella
+  // soglia una vendita dal proprio sito impone al venditore di registrarsi alla
+  // VAT UK e incassarla al checkout: non e' una scelta doganale. Il confronto e'
+  // in GBP con un cambio dichiarato; senza cambio il percorso UK non vende.
+  const ukCheck = checkUkImportRule({
+    countryCode: country,
+    goodsCents: subtotalCents,
+    gbpPerEur: ukGbpPerEurRate(),
+  })
+  if (ukCheck.status === 'refused') {
+    return NextResponse.json(
+      {
+        error: ukCheck.code === 'uk_rate_unavailable'
+          ? 'Per questa destinazione non riusciamo a calcolare la spedizione: scrivici e la quotiamo.'
+          : 'Per il Regno Unito sotto £135 di merce non possiamo completare l\'ordine online: scrivici.',
+        code: ukCheck.code,
+      },
+      { status: ukCheck.code === 'uk_rate_unavailable' ? 503 : 409 },
+    )
+  }
+
   // Un carrello con pack: lo sku del pack non e' uno sku di variante, e il
   // servizio di quota non lo conosce. Meglio nessuna quota che una quota su un
   // carrello piu' piccolo di quello che si paga. Stessa guardia nel resolver
@@ -143,37 +169,85 @@ export async function POST(req: NextRequest) {
 
   let resolution = readCache(cacheKey, now)
   if (!resolution) {
-    resolution = await resolveExtraEuShipping({
+    const outcome = await resolveExtraEuShippingOutcome({
       countryCode: country,
       goodsCents: subtotalCents,
       destination: { zip: postalCode, city },
       items: items.map((item) => ({ sku: item.sku, quantity: item.quantity })),
     })
-    if (!resolution) {
+    if (outcome.status === 'import_mode_none_available') {
       return NextResponse.json(
-        { error: 'Per questa destinazione non esiste una base di prezzo: non si vende' },
+        {
+          error: 'Per questa destinazione non possiamo completare l\'ordine online: scrivici e lo quotiamo.',
+          code: 'extra_eu_no_import_mode',
+        },
         { status: 409 },
       )
     }
+    if (outcome.status !== 'ok') {
+      return NextResponse.json(
+        {
+          error: 'Per questa destinazione non esiste una base di prezzo: non si vende',
+          code: 'extra_eu_no_price_base',
+        },
+        { status: 409 },
+      )
+    }
+    resolution = outcome.resolution
     writeCache(cacheKey, resolution, now)
   }
 
-  const quoteToken = signQuoteToken({
-    countryCode: country,
-    fingerprint,
-    costCents: resolution.costCents,
-  })
+  // Un gettone per OGNI modalita' acquistabile: ognuno congela il prezzo della
+  // propria modalita', cosi' il checkout non puo' incassare il prezzo di una
+  // modalita' diversa da quella scelta.
+  const modes = resolution.modes
+  const quoteTokens: Record<string, string | null> = {}
+  for (const block of purchasableModes(modes)) {
+    quoteTokens[block.mode] = signQuoteToken({
+      countryCode: country,
+      fingerprint,
+      costCents: block.priceCents as number,
+      mode: block.mode,
+    })
+  }
+  // Percorso a una sola opzione (servizio senza `modes`): il prezzo e' quello
+  // DDP prudenziale o live, e il gettone porta la modalita' che quel prezzo
+  // acquista.
+  if (modes === null) {
+    quoteTokens[resolution.mode] = signQuoteToken({
+      countryCode: country,
+      fingerprint,
+      costCents: resolution.costCents,
+      mode: resolution.mode,
+    })
+  }
+
+  const firstPurchasable = purchasableModes(modes)[0] ?? null
 
   return NextResponse.json({
     country,
-    costCents: resolution.costCents,
+    // Prezzo della prima modalita' acquistabile (DAP quando c'e'): e' quello che
+    // mostra un client che non conosce ancora `modes`.
+    costCents: firstPurchasable?.priceCents ?? resolution.costCents,
     source: resolution.source,
     verified: resolution.verified,
     // Il costo e il margine restano sul server: al browser serve il PREZZO, non
     // da cosa e' composto il nostro margine.
     minimumChargeApplied: resolution.minimumChargeApplied,
+    // Le due modalita', con il prezzo di ciascuna. `reason` spiega perche' una
+    // modalita' non e' acquistabile, senza inventarne il prezzo.
+    modes: modes === null
+      ? null
+      : modes.map((block) => ({
+          mode: block.mode,
+          available: block.available,
+          priceCents: block.priceCents,
+          carrier: block.carrier,
+          reason: block.reason,
+        })),
+    quoteToken: quoteTokens[resolution.mode] ?? null,
+    quoteTokens,
     checkoutInvoiceNumber: resolution.quote?.checkoutInvoiceNumber ?? null,
     quoteExpiresAt: resolution.quote?.expiresAt ?? null,
-    quoteToken,
   })
 }

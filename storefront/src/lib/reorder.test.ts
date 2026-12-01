@@ -75,6 +75,12 @@ function withVariantPrice(price: number) {
 const SHIPPING_RESOLUTION: ExtraEuShippingResolution = {
   costCents: 5_224,
   source: 'price_table',
+  // Il percorso prudenziale (tabella/profilo) parte da una base SDOGANATA:
+  // la modalita' che quel prezzo acquista e' DDP, e il servizio non dichiara
+  // le due modalita' (`modes: null`).
+  mode: 'ddp',
+  modes: null,
+  parcel: null,
   basisCostCents: 4_749,
   marginCents: 475,
   minChargeCents: 4_800,

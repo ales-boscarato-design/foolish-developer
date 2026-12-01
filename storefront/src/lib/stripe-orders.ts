@@ -7,6 +7,7 @@ import {
   readCheckoutItemsMetadata,
   type CheckoutItemsMetadataItem,
 } from '@/lib/checkout-items-metadata'
+import { checkSessionImportMode } from '@/lib/import-mode'
 
 /**
  * Riga come la scrive il checkout. Gli stessi cinque campi del metadata, senza
@@ -52,6 +53,29 @@ export class OrderReferenceUnresolvedError extends Error {
       + 'ordine non creato (il numero d\'ordine non si inventa)',
     )
     this.name = 'OrderReferenceUnresolvedError'
+    this.stripeSessionId = stripeSessionId
+  }
+}
+
+/**
+ * Un pagamento extra-UE che non dichiara `import_mode`: l'ordine NON si crea.
+ *
+ * Perche' e' un errore e non un default. La modalita' doganale decide chi paga
+ * dazi e IVA all'importazione: dedurla — dall'importo, dal paese o «di solito e'
+ * DAP» — produce pratiche sbagliate. Il caso misurato e' una pratica DDP creata
+ * per un ordine DAP: 47,72 EUR di costo contro 14,99 incassati (ordine 31,
+ * Basilea). La sessione resta da riconciliare, con un codice riconoscibile.
+ */
+export class ImportModeMissingError extends Error {
+  readonly code = 'import_mode_missing' as const
+  readonly stripeSessionId: string
+
+  constructor(stripeSessionId: string, readonly reason: 'missing' | 'invalid') {
+    super(
+      `import_mode ${reason} nei metadata della sessione ${stripeSessionId}: `
+      + 'ordine non creato (la modalita\' doganale non si indovina)',
+    )
+    this.name = 'ImportModeMissingError'
     this.stripeSessionId = stripeSessionId
   }
 }
@@ -317,6 +341,14 @@ export async function findCmsOrderWithRetry(
 
 export async function createOrderInCMS(session: Stripe.Checkout.Session): Promise<OrderPersistenceResult> {
   const meta = session.metadata ?? {}
+  // Un ordine extra-UE senza `import_mode` non si crea: la modalita' doganale
+  // non si indovina (vedi `ImportModeMissingError`). La guardia sta QUI, non solo
+  // nel webhook, cosi' vale anche per la riconciliazione dei pagamenti.
+  const importModeCheck = checkSessionImportMode(meta)
+  if (importModeCheck.status === 'missing' || importModeCheck.status === 'invalid') {
+    throw new ImportModeMissingError(session.id, importModeCheck.status)
+  }
+  const declaredImportMode = importModeCheck.status === 'ok' ? importModeCheck.mode : null
   const declaredOrderRef = getSessionOrderRef(session)
   const existing = await findExistingOrderForSession(session)
   if (existing) {
@@ -428,6 +460,9 @@ export async function createOrderInCMS(session: Stripe.Checkout.Session): Promis
       total,
       shippingCost,
       ...promoSnapshot,
+      // Modalita' doganale addebitata (solo per le spedizioni extra-UE): e' il
+      // campo che dice alla pratica di spedizione chi paga i dazi.
+      ...(declaredImportMode ? { importMode: declaredImportMode } : {}),
       shippingAddress,
       customerLocale: countryToLocale(shippingAddress.country),
       pipelineState: 'received',
@@ -472,6 +507,9 @@ export async function createOrderInCMSWithRetry(
       // deterministico (nessun metadata e nessun ordine per quella sessione).
       // Ritentarlo produrrebbe solo 17 secondi di attesa e lo stesso esito.
       if (error instanceof OrderReferenceUnresolvedError) throw error
+      // Stessa cosa per `import_mode`: i metadata della sessione non cambiano
+      // fra un tentativo e l'altro.
+      if (error instanceof ImportModeMissingError) throw error
       lastError = error instanceof Error ? error : new Error(String(error))
       console.error(`[stripe-order] CMS persistence attempt ${attempt + 1}/${delays.length} failed:`, lastError.message)
     }

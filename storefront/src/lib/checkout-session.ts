@@ -68,12 +68,18 @@ export function buildExtraEuShippingMetadata(
   const metadata: Record<string, string> = {
     shipping_source: resolution.source,
     shipping_basis_cents: String(resolution.basisCostCents),
+    // La modalita' doganale addebitata viaggia con l'ordine: il webhook rifiuta
+    // un ordine extra-UE senza `import_mode` (creare una pratica DDP per un
+    // ordine DAP ci fa pagare i dazi al posto del cliente).
+    import_mode: resolution.mode,
   }
   if (resolution.quote?.checkoutInvoiceNumber) {
     metadata.shipping_quote_ref = resolution.quote.checkoutInvoiceNumber
   }
-  if (resolution.quote?.parcel) {
-    const parcel = resolution.quote.parcel
+  // Il collo puo' arrivare dalla risposta anche senza una quota DDP (modalita'
+  // DAP: nessuna fattura doganale, nessun `services`).
+  const parcel = resolution.parcel ?? resolution.quote?.parcel ?? null
+  if (parcel) {
     metadata.shipping_parcel_json = JSON.stringify({
       weight: parcel.weightKg,
       length: parcel.lengthCm,

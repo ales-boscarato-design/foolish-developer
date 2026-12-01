@@ -120,17 +120,22 @@
     "promoCodePlaceholder": "AKTIONSCODE",
     "promoApply": "Anwenden",
     "promoFreeShipping": "✓ Kostenloser Versand angewendet",
-    "shippingVerifiedNote": "Preis anhand des Zollangebots geprüft: enthält Transport, Zölle, Einfuhrumsatzsteuer und DDP-Gebühr.",
-    "shippingPrudentialNote": "Vorsichtige Schätzung inklusive Zollabfertigung (Transport, Zölle, Einfuhrumsatzsteuer, DDP-Gebühr): das genaue Angebot wird vor dem Versand geprüft.",
+    "shippingVerifiedNote": "Preis geprüft anhand des Versandangebots für die gewählte Option.",
+    "shippingPrudentialNote": "Vorsichtige Versandschätzung für die gewählte Option: das genaue Angebot wird vor dem Versand geprüft.",
     "promoFreeShippingShort": "Kostenloser Versand",
     "promoFreeShippingNotApplicable": "für dieses Ziel nicht anwendbar",
     "shippingQuoteRequired": "Auf Anfrage",
-    "shippingQuoteRequiredNote": "Für dieses Ziel wird der Versand inklusive Zollabfertigung angeboten (Transport, Zoll, Einfuhrumsatzsteuer, DDP-Gebühr): schreiben Sie uns vor der Zahlung.",
+    "shippingQuoteRequiredNote": "Für dieses Ziel wird der Versand vor der Zahlung berechnet: schreib uns.",
     "promoInvalid": "Ungültiger Code",
     "promoInvalidExpired": "Ungültiger oder abgelaufener Code",
     "promoRemove": "Entfernen",
     "promoProDiscount": "Pro-Rabatt {percent}%",
-    "promoProActive": "✓ Pro-Rabatt {percent}% angewendet"
+    "promoProActive": "✓ Pro-Rabatt {percent}% angewendet",
+    "importModeTitle": "So zahlst du Einfuhrabgaben und Einfuhrumsatzsteuer",
+    "importModeDapLabel": "Einfuhrzölle und Einfuhrumsatzsteuer zahlst du bei der Lieferung an den Zusteller. Hier zahlst du nur den Versand.",
+    "importModeDdpLabel": "Keine Kosten bei der Lieferung: Einfuhrzölle und Einfuhrumsatzsteuer zahlen wir. Es kostet mehr.",
+    "importModeUkBelowThresholdNote": "Für Sendungen nach Großbritannien unter £135 Warenwert können wir die Bestellung nicht online abschließen (britische Umsatzsteuer muss an der Kasse erhoben werden). Schreib uns, wir finden einen Weg.",
+    "importModeUnavailableNote": "Für dieses Ziel können wir die Bestellung nicht online abschließen: schreib uns, wir erstellen dir vor der Zahlung ein Angebot."
   },
   "grazie": {
     "title": "Bestellung erhalten.",
@@ -255,7 +260,7 @@
         "title": "Gratis ab {amount}€",
         "body": "Kostenloser Versand ab dem Warenwert der Bestellung",
         "titleExtraEu": "Versand je nach Zielort berechnet",
-        "bodyExtraEu": "Zölle und Einfuhrumsatzsteuer im Versandpreis enthalten"
+        "bodyExtraEu": "Einfuhrzölle und Einfuhrumsatzsteuer zahlt der Empfänger bei der Lieferung"
       }
     },
     "cards": {

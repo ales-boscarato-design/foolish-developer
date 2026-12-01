@@ -114,6 +114,7 @@ jobs:
           npm run test:delivery-estimate-checkout --silent
           npm run test:free-shipping-badge --silent
           npm run test:landed-cost --silent
+          npm run test:landed-cost-modes --silent
           npm run test:landed-cost-display --silent
           npm run test:spedizione-quote --silent
           npm run test:subscription --silent

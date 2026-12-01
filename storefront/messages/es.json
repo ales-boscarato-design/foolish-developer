@@ -120,17 +120,22 @@
     "promoCodePlaceholder": "CÓDIGO PROMO",
     "promoApply": "Aplicar",
     "promoFreeShipping": "✓ Envío gratuito aplicado",
-    "shippingVerifiedNote": "Precio verificado con la cotización de despacho de aduanas: incluye transporte, aranceles, IVA de importación y tarifa DDP.",
-    "shippingPrudentialNote": "Estimación prudente con despacho incluido (transporte, aranceles, IVA de importación, tarifa DDP): la cotización exacta se verifica antes del envío.",
+    "shippingVerifiedNote": "Precio verificado con la cotización de transporte de la opción elegida.",
+    "shippingPrudentialNote": "Estimación prudente del transporte de la opción elegida: la cotización exacta se verifica antes del envío.",
     "promoFreeShippingShort": "Envío gratuito",
     "promoFreeShippingNotApplicable": "no aplicable a este destino",
     "shippingQuoteRequired": "A presupuestar",
-    "shippingQuoteRequiredNote": "Para este destino el envío se presupuesta con el despacho de aduanas incluido (transporte, aranceles, IVA de importación, tarifa DDP): escríbenos antes de pagar.",
+    "shippingQuoteRequiredNote": "Para este destino el transporte se cotiza antes del pago: escríbenos y te lo cotizamos.",
     "promoInvalid": "Código inválido",
     "promoInvalidExpired": "Código inválido o caducado",
     "promoRemove": "Quitar",
     "promoProDiscount": "Descuento Pro {percent}%",
-    "promoProActive": "✓ Descuento Pro {percent}% aplicado"
+    "promoProActive": "✓ Descuento Pro {percent}% aplicado",
+    "importModeTitle": "Cómo pagar los aranceles y el IVA de importación",
+    "importModeDapLabel": "Los aranceles y el IVA de importación se pagan al transportista en la entrega. Aquí solo pagas el transporte.",
+    "importModeDdpLabel": "Sin coste en la entrega: los aranceles y el IVA de importación los pagamos nosotros. Cuesta más.",
+    "importModeUkBelowThresholdNote": "Para envíos al Reino Unido por debajo de £135 de mercancía no podemos completar el pedido online (IVA británico a cobrar en el pago). Escríbenos y buscamos la forma.",
+    "importModeUnavailableNote": "Para este destino no podemos completar el pedido online: escríbenos y lo cotizamos antes del pago."
   },
   "grazie": {
     "title": "Pedido recibido.",
@@ -255,7 +260,7 @@
         "title": "Gratis sobre {amount}€",
         "body": "Envío gratis sobre el valor de los artículos del pedido",
         "titleExtraEu": "Envío calculado según el destino",
-        "bodyExtraEu": "Aranceles e IVA de importación incluidos en el precio del envío"
+        "bodyExtraEu": "Aranceles e IVA de importación los paga quien recibe, en la entrega"
       }
     },
     "cards": {

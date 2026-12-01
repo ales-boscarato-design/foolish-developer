@@ -120,17 +120,22 @@
     "promoCodePlaceholder": "PROMO CODE",
     "promoApply": "Apply",
     "promoFreeShipping": "✓ Free shipping applied",
-    "shippingVerifiedNote": "Price verified against the customs quote: it includes carriage, duties, import VAT and the DDP fee.",
-    "shippingPrudentialNote": "Prudential estimate with customs clearance included (carriage, duties, import VAT, DDP fee): the exact quote is verified before shipping.",
+    "shippingVerifiedNote": "Price verified against the shipping quote for the option you chose.",
+    "shippingPrudentialNote": "Prudential shipping estimate for the option you chose: the exact quote is verified before shipping.",
     "promoFreeShippingShort": "Free shipping",
     "promoFreeShippingNotApplicable": "not applicable to this destination",
     "shippingQuoteRequired": "To be quoted",
-    "shippingQuoteRequiredNote": "For this destination shipping is quoted with customs clearance included (carriage, duties, import VAT, DDP fee): write to us before paying.",
+    "shippingQuoteRequiredNote": "For this destination shipping is quoted before payment: write to us and we'll quote it.",
     "promoInvalid": "Invalid code",
     "promoInvalidExpired": "Invalid or expired code",
     "promoRemove": "Remove",
     "promoProDiscount": "Pro discount {percent}%",
-    "promoProActive": "✓ Pro discount {percent}% applied"
+    "promoProActive": "✓ Pro discount {percent}% applied",
+    "importModeTitle": "How you pay import duties and VAT",
+    "importModeDapLabel": "Import duties and VAT are paid to the carrier on delivery. Here you only pay shipping.",
+    "importModeDdpLabel": "No cost on delivery: we pay import duties and VAT for you. It costs more.",
+    "importModeUkBelowThresholdNote": "For UK shipments under £135 of goods we can't complete the order online (UK VAT must be collected at checkout). Write to us and we'll find a way.",
+    "importModeUnavailableNote": "For this destination we can't complete the order online: write to us and we'll quote it before payment."
   },
   "grazie": {
     "title": "Order received.",
@@ -255,7 +260,7 @@
         "title": "Free over {amount}€",
         "body": "Free shipping on the goods value of your order",
         "titleExtraEu": "Shipping calculated for your destination",
-        "bodyExtraEu": "Import duties and VAT included in the shipping price"
+        "bodyExtraEu": "Import duties and VAT are paid by the recipient on delivery"
       }
     },
     "cards": {

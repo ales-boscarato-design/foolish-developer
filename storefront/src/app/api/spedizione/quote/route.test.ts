@@ -138,8 +138,11 @@ test('destinazione extra-UE: risponde il prezzo della quota, senza segreti', asy
 
   // il gettone congela ESATTAMENTE quel prezzo per quel carrello
   const fingerprint = cartFingerprint([{ sku: 'T-3D-WMN-BCK', quantity: 1 }], 'CH')
-  assert.equal(verifyQuoteToken(body.quoteToken, { countryCode: 'CH', fingerprint }), 5224)
-  assert.equal(verifyQuoteToken(body.quoteToken, { countryCode: 'CH', fingerprint: 'altro' }), null)
+  // Dal 01/12/2026 il gettone e' legato alla MODALITA' doganale che ha
+  // congelato: su questo percorso il servizio non espone `modes` e il prezzo
+  // nasce da una base sdoganata, quindi la modalita' e' DDP.
+  assert.equal(verifyQuoteToken(body.quoteToken, { countryCode: 'CH', fingerprint, mode: 'ddp' }), 5224)
+  assert.equal(verifyQuoteToken(body.quoteToken, { countryCode: 'CH', fingerprint: 'altro', mode: 'ddp' }), null)
 
   // ACCETTAZIONE: quello che il carrello ha mostrato e' quello che il checkout
   // incassa riusando il gettone di QUESTA route. Il checkout chiama lo stesso
