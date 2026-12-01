@@ -132,7 +132,7 @@ const nextConfig: NextConfig = {
       },
     ])
 
-    return [...infinityRedirects, ...seboRedirects, ...frankRedirects, ...legacyRedirects, ...productCategoryRedirects]
+    return [...seboRedirects, ...infinityRedirects, ...frankRedirects, ...legacyRedirects, ...productCategoryRedirects]
   },
   async headers() {
     return [
