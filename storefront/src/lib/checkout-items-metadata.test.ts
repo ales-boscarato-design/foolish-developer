@@ -187,12 +187,13 @@ test('la copia ridotta fa da controprova: conteggio corto, blocchi in più o rig
     { status: 'invalid', reason: 'incomplete_chunks' },
   )
 
-  // Blocco in più non annunciato: combacia male con la copia ridotta.
+  // Blocco scritto oltre il conteggio annunciato: è una sessione incoerente, non
+  // "un blocco in più da ignorare" (potrebbe essere la coda di una lista tagliata).
   assert.deepEqual(
     readCheckoutItemsMetadata({
       metadata: { ...metadata, items_json_99: JSON.stringify([{ sku: 'INF-9X9-X', qty: 1, price: 1 }]) },
     }),
-    { status: 'ok', items: INFINITY_LINES }, // il blocco non annunciato non entra: nessuna riga inventata
+    { status: 'invalid', reason: 'incomplete_chunks' },
   )
 
   // Riga in più dentro un blocco: la copia ridotta ha cinque righe, i blocchi sei.
@@ -202,7 +203,7 @@ test('la copia ridotta fa da controprova: conteggio corto, blocchi in più o rig
     readCheckoutItemsMetadata({
       metadata: { ...metadata, [chunkKeys[chunkKeys.length - 1]!]: JSON.stringify(extraRow) },
     }),
-    { status: 'invalid', reason: 'incomplete_chunks' },
+    { status: 'invalid', reason: 'chunk_mismatch' },
   )
 
   // Prezzo alterato in un blocco (la somma cambierebbe lo shipping ricostruito).
@@ -210,6 +211,15 @@ test('la copia ridotta fa da controprova: conteggio corto, blocchi in più o rig
   alteredRow[0] = { ...alteredRow[0], price: 9.2 }
   assert.deepEqual(
     readCheckoutItemsMetadata({ metadata: { ...metadata, [chunkKeys[0]!]: JSON.stringify(alteredRow) } }),
+    { status: 'invalid', reason: 'chunk_mismatch' },
+  )
+
+  // Copia ridotta assente: il formato a blocchi la dichiara sempre, quindi la
+  // sessione non è leggibile per intero da un lettore che conosce un solo valore.
+  const withoutMirror: Record<string, string> = { ...metadata }
+  delete withoutMirror.items_json
+  assert.deepEqual(
+    readCheckoutItemsMetadata({ metadata: withoutMirror }),
     { status: 'invalid', reason: 'incomplete_chunks' },
   )
 })

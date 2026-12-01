@@ -76,6 +76,7 @@ export type CheckoutItemsMetadataInvalidReason =
   | 'malformed_items'
   | 'unknown_format'
   | 'incomplete_chunks'
+  | 'chunk_mismatch'
 
 export type CheckoutItemsMetadataRead =
   | { status: 'ok'; items: CheckoutItemsMetadataItem[] }
@@ -225,13 +226,23 @@ function readChunkCount(raw: string | undefined): number | null {
   return count >= 1 && count <= MAX_ITEMS_METADATA_CHUNKS ? count : null
 }
 
+/** C'è un blocco oltre il conteggio annunciato? (chiave scritta ma non dichiarata). */
+function hasUndeclaredChunk(metadata: Record<string, string | undefined>, chunkCount: number): boolean {
+  return Object.keys(metadata).some((key) => {
+    if (!key.startsWith(ITEMS_METADATA_CHUNK_PREFIX) || key === ITEMS_METADATA_CHUNK_COUNT_KEY) return false
+    const suffix = key.slice(ITEMS_METADATA_CHUNK_PREFIX.length)
+    return /^[0-9]+$/.test(suffix) && Number(suffix) > chunkCount
+  })
+}
+
 /**
  * Rilegge le righe dai metadata di una sessione.
  *
  * - Formato storico (nessuna chiave di formato): un solo `items_json`.
  * - Formato a blocchi dichiarato: TUTTI i blocchi annunciati devono esistere e
- *   leggersi; un blocco mancante o un conteggio incoerente producono `invalid`,
- *   mai una lista parziale.
+ *   leggersi, nessun blocco può esistere oltre il conteggio, e le righe devono
+ *   combaciare con la copia ridotta in `items_json`; ogni divergenza produce
+ *   `invalid`, mai una lista parziale.
  * - Formato sconosciuto: `invalid` (fail-closed: non si interpreta a caso).
  *
  * `invalid` non inventa righe: il chiamante decide se l'ordine pagato debba
@@ -254,6 +265,7 @@ export function readCheckoutItemsMetadata(
 
   const chunkCount = readChunkCount(meta['items_json_chunks'])
   if (chunkCount === null) return { status: 'invalid', reason: 'incomplete_chunks' }
+  if (hasUndeclaredChunk(meta, chunkCount)) return { status: 'invalid', reason: 'incomplete_chunks' }
 
   const items: CheckoutItemsMetadataItem[] = []
   for (let index = 1; index <= chunkCount; index += 1) {
@@ -267,24 +279,26 @@ export function readCheckoutItemsMetadata(
 
   if (items.length === 0 || items.length > MAX_CHECKOUT_ITEMS) return { status: 'invalid', reason: 'malformed_items' }
 
-  // Controprova sulla copia ridotta. Il conteggio dei blocchi da solo non basta:
-  // un conteggio DICHIARATO PIU' CORTO dei blocchi scritti farebbe leggere solo
-  // i primi e restituirebbe un ordine con meno righe (e uno shipping sbagliato).
-  // La copia ridotta contiene le stesse righe in ordine (SKU, quantita', prezzo),
-  // quindi riga per riga deve combaciare: ogni blocco mancante, in piu' o
-  // alterato rompe il confronto e la lettura fallisce chiusa.
+  // Controprova sulla copia ridotta, che il formato a blocchi dichiara sempre
+  // (e' il contratto: chi legge solo `items_json` deve vedere tutte le righe).
+  // Il conteggio dei blocchi da solo non basta: un conteggio PIU' CORTO dei
+  // blocchi scritti farebbe leggere i primi e restituirebbe un ordine con meno
+  // righe, quindi uno shipping sbagliato. Le righe devono combaciare una per
+  // una (SKU, quantita', prezzo) con la copia ridotta; copia assente,
+  // troncata, riordinata o con un importo diverso e' `invalid`.
   const mirrorRaw = meta.items_json
-  if (typeof mirrorRaw === 'string' && mirrorRaw.length > 0) {
-    const mirror = parseItemsArray(mirrorRaw, { requireDescriptions: false })
-    if (!mirror) return { status: 'invalid', reason: 'malformed_items' }
-    const mismatched = mirror.length !== items.length || mirror.some((row, index) => {
-      const item = items[index]!
-      return row.sku !== item.sku
-        || row.qty !== item.qty
-        || Math.abs(row.price - item.price) >= 1e-8
-    })
-    if (mismatched) return { status: 'invalid', reason: 'incomplete_chunks' }
+  if (typeof mirrorRaw !== 'string' || mirrorRaw.length === 0) {
+    return { status: 'invalid', reason: 'incomplete_chunks' }
   }
+  const mirror = parseItemsArray(mirrorRaw, { requireDescriptions: false })
+  if (!mirror) return { status: 'invalid', reason: 'malformed_items' }
+  const mismatched = mirror.length !== items.length || mirror.some((row, index) => {
+    const item = items[index]!
+    return row.sku !== item.sku
+      || row.qty !== item.qty
+      || Math.abs(row.price - item.price) >= 1e-8
+  })
+  if (mismatched) return { status: 'invalid', reason: 'chunk_mismatch' }
 
   return { status: 'ok', items }
 }
