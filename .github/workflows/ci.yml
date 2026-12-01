@@ -141,6 +141,7 @@ jobs:
           npm run test:product-detail --silent
           npm run test:promo-bar --silent
           npm run test:nav --silent
+          npm run test:magic-link --silent
       - name: Storefront — build
         working-directory: storefront
         run: npm run build
