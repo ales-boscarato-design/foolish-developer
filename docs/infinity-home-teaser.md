@@ -4,8 +4,8 @@ Un solo gesto sotto l’hero esistente: la seconda pelle si avvicina e si posa s
 
 ## Preview e rilascio
 
-- `FOOLISH_INFINITY_HOME=1` abilita la sezione solo in italiano. Senza la variabile, il teaser è assente. Destinazione reale: `/it/infinity`.
-- Attivare solo dopo la prova di Alessandro su iPhone e dopo un GET 200 sulla landing commerciale con il prodotto ordinabile. Non puntare mai la home pubblica a Tailscale. Non cambiare CSP, checkout o catalogo per integrare il teaser.
+- Il teaser è attivo nella home italiana e punta a `/it/infinity`. Per disattivarlo senza cambiare codice, imposta `FOOLISH_INFINITY_HOME=0` sullo storefront e ridistribuisci il servizio.
+- Il rollout richiede approvazione dell’anteprima e verifica live della landing commerciale con il prodotto ordinabile. Non puntare mai la home pubblica a Tailscale. Non cambiare CSP, checkout o catalogo per integrare il teaser.
 - Il menu è in carico separatamente (`t_a4266bf7`, prerequisito `t_5ac907b8`). Il teaser non modifica `Nav.tsx` e non blocca il lancio commerciale.
 - La replica privata contiene l’hero e il teaser della home reale, senza runtime di acquisto, prodotti/CMS o tracciamenti. In quella copia il CTA porta alla landing privata.
 

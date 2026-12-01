@@ -342,7 +342,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {locale === 'it' && process.env.FOOLISH_INFINITY_HOME === '1' && <InfinityHomeTeaser />}
+      {locale === 'it' && process.env.FOOLISH_INFINITY_HOME !== '0' && <InfinityHomeTeaser />}
 
       {/* ════════════════════════════════════════════════
           MARQUEE cinetico

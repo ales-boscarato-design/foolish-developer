@@ -1,3 +1,4 @@
+/*! Three.js is distributed under the MIT license. See THREE-LICENSE.txt. */
 import { WebGLRenderer, Scene, PerspectiveCamera, BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, Color, HemisphereLight, DirectionalLight, ACESFilmicToneMapping, SRGBColorSpace } from 'three'
 
 export function drawHome(surface, data) {
@@ -47,6 +48,8 @@ export function drawHome(surface, data) {
   withLight(.21,.36,-.65,0xffdcc2,.9)
   withLight(.39,.17,.48,0xffffff,.30)
   const renderer = new WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power'})
+  let shaderFailed = false
+  renderer.debug.onShaderError = () => { shaderFailed = true }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.5))
   renderer.outputColorSpace = SRGBColorSpace
   renderer.toneMapping = ACESFilmicToneMapping
@@ -68,6 +71,8 @@ export function drawHome(surface, data) {
     right.position.x=p[0];right.morphTargetInfluences[0]=p[1]
     camera.position.set(p[2],p[3],p[4]);camera.lookAt(p[5],p[6],p[7])
     renderer.render(scene,camera)
+    // Three can report a shader failure without throwing; let the controller restore the poster.
+    if (shaderFailed) throw Error('Home shader failed to compile or link')
   }
   surface.append(renderer.domElement)
   return { canvas:renderer.domElement, render, dispose(){geom.dispose();material.dispose();secondMaterial.dispose();renderer.dispose();renderer.domElement.remove()} }
