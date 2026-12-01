@@ -3,14 +3,16 @@ import Stripe from 'stripe'
 import { countryToLocale } from '@/lib/resend'
 import { ORDER_REF_PREFIX } from '@/lib/order-ref'
 import { splitFullName } from '@/lib/promo'
+import {
+  readCheckoutItemsMetadata,
+  type CheckoutItemsMetadataItem,
+} from '@/lib/checkout-items-metadata'
 
-interface ParsedItem {
-  sku: string
-  qty: number
-  name: string
-  variantLabel: string
-  price: number
-}
+/**
+ * Riga come la scrive il checkout. Gli stessi cinque campi del metadata, senza
+ * un secondo tipo da tenere allineato: se il formato cambia, cambia in un posto.
+ */
+type ParsedItem = CheckoutItemsMetadataItem
 
 interface CmsOrder {
   id: string | number
@@ -337,11 +339,15 @@ export async function createOrderInCMS(session: Stripe.Checkout.Session): Promis
     : session.payment_intent?.id
 
   let parsedItems: ParsedItem[] = []
-  try {
-    parsedItems = JSON.parse(meta.items_json ?? '[]') as ParsedItem[]
-  } catch {
+  const itemsMetadata = readCheckoutItemsMetadata(session)
+  if (itemsMetadata.status === 'ok') {
+    parsedItems = itemsMetadata.items
+  } else {
     // Un ordine pagato deve comunque essere visibile anche con metadata
-    // parzialmente corrotti; il riconciliatore lo segnalerà con righe vuote.
+    // parzialmente corrotti; il riconciliatore lo segnalera' con righe vuote.
+    // Ma la lettura non e' MAI parziale: se i blocchi non tornano, non si
+    // prendono le righe che si riescono a leggere.
+    console.warn(`[orders] items metadata illeggibile (${itemsMetadata.reason}) session=${session.id}: ordine creato senza righe`)
   }
 
   const itemsTotal = parsedItems.reduce((sum, item) => sum + item.price * item.qty, 0)

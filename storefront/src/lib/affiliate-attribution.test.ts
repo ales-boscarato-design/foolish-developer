@@ -16,6 +16,7 @@ import {
   type AffiliateConversionCreateResult,
   type AffiliateAttributionCms,
 } from './affiliate-attribution'
+import { encodeCheckoutItemsMetadata } from './checkout-items-metadata'
 
 const promo = { id: 7, code: 'NESTOR', type: 'percent', active: true }
 const affiliate = {
@@ -173,6 +174,72 @@ test('active ordinary percent promo resolves exactly one affiliate and writes le
   assert.equal(savedPayload.commissionRateBps, undefined)
   assert.equal(savedPayload.commissionAmountCents, undefined)
   assert.equal(savedPatch.affiliateCommissionCents, 1500)
+})
+
+test('righe a blocchi: la commissione si calcola sulla somma completa, non sul primo blocco', async () => {
+  // Cinque righe Infinity con le etichette reali non stanno in un valore metadata:
+  // la sessione le porta a blocchi e l'attribuzione deve leggere TUTTE le righe.
+  // Se leggesse solo `items_json` (la copia ridotta dei lettori vecchi) la somma
+  // sarebbe la stessa; se ne leggesse solo il primo blocco, la commissione
+  // sarebbe piu' bassa: qui si pretende l'importo intero.
+  const NAME = 'FOOLISH INFINITY — Kit tela componibile'
+  const encoded = encodeCheckoutItemsMetadata([
+    { sku: 'INF-3X2-LEG', qty: 1, name: NAME, variantLabel: '3×2 · Legno chiaro', price: 92 },
+    { sku: 'INF-PELLA-BASE-AVO', qty: 1, name: NAME, variantLabel: 'Pelle Infinity con base · Bianco avorio', price: 14.5 },
+    { sku: 'INF-BASE-RIC-AVO', qty: 1, name: NAME, variantLabel: 'Base di ricambio · Bianco avorio', price: 4 },
+    { sku: 'INF-LATO-OGIVA-GRA', qty: 1, name: NAME, variantLabel: 'Lato Ogiva con fissaggi · Nero opaco', price: 2 },
+    { sku: 'INF-ANGOLO-OGIVA-LEG', qty: 1, name: NAME, variantLabel: 'Angolo Ogiva · Legno chiaro', price: 2 },
+  ])
+  assert.ok(encoded?.chunks, 'cinque righe Infinity devono viaggiare a blocchi')
+  const itemsMetadata: Record<string, string> = {
+    items_json: encoded.itemsJson,
+    items_json_format: 'chunks_v1',
+    items_json_chunks: String(encoded.chunks.length),
+  }
+  encoded.chunks.forEach((chunk, index) => { itemsMetadata[`items_json_${index + 1}`] = chunk })
+
+  let conversionPayload: Record<string, unknown> | null = null
+  const result = await attributePaidCheckout({
+    session: session({
+      amount_total: 12_215, // merce 114,50 + spedizione 7,65
+      metadata: { ...session().metadata, ...itemsMetadata },
+    }),
+    orderNumber: 'FOOLISH-AFFILIATE-CHUNKS',
+    now: new Date('2026-09-12T12:00:00.000Z'),
+    cms: fakeCms({
+      createOrGetConversion: async (payload) => {
+        conversionPayload = payload as unknown as Record<string, unknown>
+        // Il ledger finto deve restare coerente con l'importo idoneo: la
+        // commissione e' calcolata sui 114,50 di merce, non sui 100 del caso base.
+        return canonicalConversion(payload, { commissionAmountCents: 1718 })
+      },
+      patchOrderByNumber: async () => undefined,
+    }),
+  })
+
+  assert.deepEqual(result, {
+    status: 'attributed',
+    eligibleAmountCents: 11_450,
+    commissionRateBps: 1500,
+    commissionAmountCents: 1718,
+  })
+  assert.equal((conversionPayload as unknown as Record<string, unknown>).eligibleAmountCents, 11_450)
+
+  // Un blocco mancante non commissiona un importo parziale: fail-closed.
+  const brokenMetadata = { ...itemsMetadata }
+  delete brokenMetadata[`items_json_${encoded.chunks.length}`]
+  await assert.rejects(
+    attributePaidCheckout({
+      session: session({ amount_total: 12_215, metadata: { ...session().metadata, ...brokenMetadata } }),
+      orderNumber: 'FOOLISH-AFFILIATE-CHUNKS',
+      cms: fakeCms({
+        findPromoCodesByExactCode: async () => [promo],
+        findAffiliateByIdAndPromoCode: async () => [affiliate],
+        findConversionByStripeSessionId: async () => null,
+      }),
+    }),
+    (error: unknown) => error instanceof AffiliateAttributionError && error.code === 'metadata_invalid',
+  )
 })
 
 test('attribution reads through the injected CMS interface', async () => {

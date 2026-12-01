@@ -9,6 +9,7 @@ import {
   normalizeCheckoutCustomer,
   normalizeCheckoutItems,
   parsePromoCodes,
+  MAX_STRIPE_METADATA_VALUE_LENGTH,
 } from './promo'
 import { ALLOWED_SHIPPING_COUNTRIES, getShippingZone, shippingRequiresQuote } from './shipping'
 import { resolveExtraEuShipping } from './landed-cost'
@@ -668,7 +669,7 @@ test('rejects malformed, negative, or over-100 percent configuration', () => {
   assert.equal(excessivePercent.status, 'invalid')
 })
 
-test('bounds cart payloads and rejects metadata that exceeds Stripe limits', () => {
+test('bounds cart payloads and refuses only what no reader could read whole', () => {
   const item = { price: 10, quantity: 1, productName: 'Test', variantLabel: 'A', sku: 'TEST' }
   assert.equal(normalizeCheckoutItems(Array.from({ length: 51 }, () => item)), null)
   assert.equal(normalizeCheckoutItems([{ ...item, quantity: 101 }]), null)
@@ -683,24 +684,57 @@ test('bounds cart payloads and rejects metadata that exceeds Stripe limits', () 
   const chargedLines = allocateProductDiscount(normalized, 0)
   assert.ok(chargedLines)
   if (!chargedLines) return
-  const metadata = buildCheckoutMetadata({
+  const customer = {
+    email: 'test@example.com',
+    firstName: 'Test',
+    lastName: 'Customer',
+    name: 'Test Customer',
+    country: 'IT' as const,
+    address: 'Via Test 1',
+    city: 'Torino',
+    postalCode: '10100',
+    province: null,
+    phone: '',
+    nameDerived: true,
+  }
+  // Righe con campi al massimo: il valore singolo non ci sta, ma le righe si
+  // dividono in blocchi e ogni valore resta entro il tetto Stripe. Il carrello
+  // NON viene rifiutato finche' esiste una forma leggibile per intero.
+  const chunked = buildCheckoutMetadata({
     orderRef: 'FOOLISH-TEST',
-    customer: {
-      email: 'test@example.com',
-      firstName: 'Test',
-      lastName: 'Customer',
-      name: 'Test Customer',
-      country: 'IT',
-      address: 'Via Test 1',
-      city: 'Torino',
-      postalCode: '10100',
-      province: null,
-      phone: '',
-      nameDerived: true,
-    },
+    customer,
     chargedProductLines: chargedLines,
   })
-  assert.equal(metadata, null)
+  assert.ok(chunked)
+  if (!chunked) return
+  assert.equal(chunked.items_json_format, 'chunks_v1')
+  for (const [key, value] of Object.entries(chunked)) {
+    assert.ok(value.length <= MAX_STRIPE_METADATA_VALUE_LENGTH, `${key}: ${value.length} caratteri`)
+  }
+  const chunkCount = Number(chunked.items_json_chunks)
+  const allRows = Array.from({ length: chunkCount }, (_, index) => chunked[`items_json_${index + 1}`] ?? '[]')
+    .flatMap((chunk) => JSON.parse(chunk) as unknown[])
+  assert.equal(allRows.length, 2)
+
+  // Oltre il tetto della copia ridotta non esiste una forma che ogni lettore
+  // legga per intero: il checkout rifiuta (comportamento invariato).
+  const tooManyLongRows = normalizeCheckoutItems(
+    Array.from({ length: 6 }, (_, index) => ({
+      ...item,
+      productName: 'x'.repeat(120),
+      variantLabel: 'v'.repeat(80),
+      sku: `${index}${'s'.repeat(99)}`,
+    })),
+  )
+  assert.ok(tooManyLongRows)
+  const tooManyCharged = tooManyLongRows ? allocateProductDiscount(tooManyLongRows, 0) : null
+  assert.ok(tooManyCharged)
+  if (!tooManyCharged) return
+  assert.equal(buildCheckoutMetadata({
+    orderRef: 'FOOLISH-TEST-TOO-LONG',
+    customer,
+    chargedProductLines: tooManyCharged,
+  }), null)
 })
 
 test('getCodes parsing safely ignores null, arrays, and non-record JSON', () => {

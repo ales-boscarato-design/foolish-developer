@@ -15,6 +15,16 @@ const kitCents: Record<string, Record<string, number>> = {
   '3X3': { GRA: 12188, AVO: 12188, LEG: 12188 },
 }
 const partStems: Record<string, number> = { 'INF-PELLA-BASE': 1450, 'INF-BASE-RIC': 400, 'INF-LATO-OGIVA': 200, 'INF-ANGOLO-OGIVA': 200 }
+// Etichette REALI del CMS (prodotto 72, lette il 01/12/2026): sono le loro
+// lunghezze a far superare i 500 caratteri a quattro righe distinte. Una fixture
+// con etichette inventate piu' corte non riprodurrebbe il difetto.
+const finishLabels: Record<string, string> = { AVO: 'Bianco avorio', GRA: 'Nero opaco', LEG: 'Legno chiaro' }
+const partLabels: Record<string, string> = {
+  'INF-PELLA-BASE': 'Pelle Infinity con base',
+  'INF-BASE-RIC': 'Base di ricambio',
+  'INF-LATO-OGIVA': 'Lato Ogiva con fissaggi',
+  'INF-ANGOLO-OGIVA': 'Angolo Ogiva',
+}
 // Ogni pezzo ha una variante per finitura, allo stesso prezzo: la finitura viaggia nello SKU.
 const partCents: Record<string, number> = Object.fromEntries(
   Object.entries(partStems).flatMap(([stem, cents]) => ['AVO', 'GRA', 'LEG'].map(code => [`${stem}-${code}`, cents])),
@@ -22,8 +32,8 @@ const partCents: Record<string, number> = Object.fromEntries(
 const productSeed = {
   id: 'infinity-fixture', name: 'FOOLISH INFINITY — Kit tela componibile', slug: 'foolish-infinity', section: 'tattoo', active: true, limitedStock: false, order: 0, basePrice: 21.95, images: [], attributes: [],
   variants: [
-    ...Object.entries(kitCents).flatMap(([format, prices]) => Object.entries(prices).map(([finish, cents]) => ({ sku: `INF-${format}-${finish}`, label: `${format} ${finish}`, price: cents / 100, stockStatus: 'available' as const, validCombinations: [] }))),
-    ...Object.entries(partCents).map(([sku, cents]) => ({ sku, label: sku, price: cents / 100, stockStatus: 'available' as const, validCombinations: [] })),
+    ...Object.entries(kitCents).flatMap(([format, prices]) => Object.entries(prices).map(([finish, cents]) => ({ sku: `INF-${format}-${finish}`, label: `${format.replace('X', '×')} · ${finishLabels[finish]}`, price: cents / 100, stockStatus: 'available' as const, validCombinations: [] }))),
+    ...Object.entries(partCents).map(([sku, cents]) => ({ sku, label: `${partLabels[sku.slice(0, sku.lastIndexOf('-'))]} · ${finishLabels[sku.slice(sku.lastIndexOf('-') + 1)]}`, price: cents / 100, stockStatus: 'available' as const, validCombinations: [] })),
   ],
 } as Product
 
@@ -82,8 +92,13 @@ test('checkout Infinity convalida le varianti dal CMS prima di Stripe', async ()
       assert.equal(productLines.length, 1, `${sku}: una sola riga prodotto`)
       assert.equal(productLines[0]?.price_data?.unit_amount, cents, `${sku}: prezzo dal catalogo`)
       assert.equal(productLines[0]?.quantity, 1)
-      // I fissaggi sono compresi nel lato: nessuna riga aggiuntiva che li addebiti.
-      assert.equal(lines.some(line => /fissagg/i.test(line.price_data?.product_data?.name ?? '')), false, `${sku}: nessun costo extra fissaggi`)
+      // I fissaggi sono compresi nel lato: nessuna riga AGGIUNTIVA che li addebiti.
+      // (Con le etichette reali la parola "fissaggi" sta nel nome della riga
+      // prodotto: la guardia riguarda le righe che non portano questo SKU.)
+      const extraFixingLine = lines.find(line =>
+        /fissagg/i.test(line.price_data?.product_data?.name ?? '')
+        && line.price_data?.product_data?.metadata?.sku !== sku)
+      assert.equal(extraFixingLine, undefined, `${sku}: nessun costo extra fissaggi`)
     }
     // Ordine misto: kit + ricambi in finiture diverse. Ogni riga porta il suo SKU (= la sua
     // finitura) e il prezzo del catalogo; nessuna riga viene fusa o persa.
@@ -99,20 +114,88 @@ test('checkout Infinity convalida le varianti dal CMS prima di Stripe', async ()
       mixedLines.map(line => [line.price_data!.product_data!.metadata!.sku, line.price_data!.unit_amount, line.quantity]),
       [['INF-3X2-LEG', 9200, 1], ['INF-BASE-RIC-AVO', 400, 2], ['INF-LATO-OGIVA-GRA', 200, 1]],
     )
-    // Limite noto del checkout (non introdotto da Infinity, vale per ogni prodotto): `items_json`
-    // vive in un valore metadata Stripe da 500 caratteri. Con le etichette reali di Infinity
-    // tre righe distinte stanno in 421 caratteri, quattro in 576: la quarta riga viene rifiutata
-    // con «Dati ordine troppo lunghi». Qui il confine è fissato, non scoperto in produzione.
-    const beforeTooLong = stripeCalls.length
-    const tooLong = await checkoutItems([
+    // Cinque righe distinte Infinity — kit 3×2 + pelle con base + base + lato +
+    // angolo: sono le righe che un cliente compra dalla pagina, e prima di questa
+    // modifica la quarta veniva rifiutata (`items_json` in un solo valore da 500
+    // caratteri: tre righe 427, quattro 577). Ora le righe viaggiano anche a blocchi
+    // e la sessione deve arrivare a Stripe con tutte e cinque, ognuna col suo SKU.
+    const beforeFive = stripeCalls.length
+    const five = await checkoutItems([
       { sku: 'INF-3X2-LEG', quantity: 1 },
-      { sku: 'INF-BASE-RIC-AVO', quantity: 2 },
+      { sku: 'INF-PELLA-BASE-AVO', quantity: 1 },
+      { sku: 'INF-BASE-RIC-AVO', quantity: 1 },
       { sku: 'INF-LATO-OGIVA-GRA', quantity: 1 },
-      { sku: 'INF-PELLA-BASE-LEG', quantity: 1 },
+      { sku: 'INF-ANGOLO-OGIVA-LEG', quantity: 1 },
     ])
-    assert.equal(tooLong.status, 400)
-    assert.deepEqual(await tooLong.json(), { error: 'Dati ordine troppo lunghi' })
-    assert.equal(stripeCalls.length, beforeTooLong)
+    assert.equal(five.status, 200, await five.clone().text())
+    assert.equal(stripeCalls.length, beforeFive + 1, 'una sola sessione creata')
+    const fiveSession = stripeCalls[beforeFive]!
+    const fiveLines = (fiveSession.line_items ?? []).filter(line => line.price_data?.product_data?.metadata?.sku)
+    assert.deepEqual(
+      fiveLines.map(line => [line.price_data!.product_data!.metadata!.sku, line.price_data!.unit_amount, line.quantity]),
+      [
+        ['INF-3X2-LEG', 9200, 1],
+        ['INF-PELLA-BASE-AVO', 1450, 1],
+        ['INF-BASE-RIC-AVO', 400, 1],
+        ['INF-LATO-OGIVA-GRA', 200, 1],
+        ['INF-ANGOLO-OGIVA-LEG', 200, 1],
+      ],
+    )
+    // I metadata della sessione: un valore per riga non stanno in 500 caratteri,
+    // quindi devono essere divisi, ogni valore entro il tetto Stripe, e ogni riga
+    // conservata con il suo prezzo.
+    const fiveMetadata: Record<string, string> = Object.fromEntries(
+      Object.entries(fiveSession.metadata ?? {}).map(([key, value]) => [key, String(value)]),
+    )
+    assert.equal(fiveMetadata.items_json_format, 'chunks_v1')
+    const chunkCount = Number(fiveMetadata.items_json_chunks)
+    assert.ok(Number.isSafeInteger(chunkCount) && chunkCount >= 2, 'cinque righe: almeno due blocchi')
+    for (const [key, value] of Object.entries(fiveMetadata)) {
+      assert.ok(key.length <= 40, `${key}: chiave oltre il tetto Stripe`)
+      assert.ok((value ?? '').length <= 500, `${key}: ${(value ?? '').length} caratteri`)
+    }
+    const chunkedSkus = Array.from({ length: chunkCount }, (_, index) => fiveMetadata[`items_json_${index + 1}`] ?? '[]')
+      .flatMap(chunk => JSON.parse(chunk) as Array<{ sku: string; qty: number; price: number }>)
+    assert.deepEqual(chunkedSkus, [
+      { sku: 'INF-3X2-LEG', qty: 1, name: 'FOOLISH INFINITY — Kit tela componibile', variantLabel: '3×2 · Legno chiaro', price: 92 },
+      { sku: 'INF-PELLA-BASE-AVO', qty: 1, name: 'FOOLISH INFINITY — Kit tela componibile', variantLabel: 'Pelle Infinity con base · Bianco avorio', price: 14.5 },
+      { sku: 'INF-BASE-RIC-AVO', qty: 1, name: 'FOOLISH INFINITY — Kit tela componibile', variantLabel: 'Base di ricambio · Bianco avorio', price: 4 },
+      { sku: 'INF-LATO-OGIVA-GRA', qty: 1, name: 'FOOLISH INFINITY — Kit tela componibile', variantLabel: 'Lato Ogiva con fissaggi · Nero opaco', price: 2 },
+      { sku: 'INF-ANGOLO-OGIVA-LEG', qty: 1, name: 'FOOLISH INFINITY — Kit tela componibile', variantLabel: 'Angolo Ogiva · Legno chiaro', price: 2 },
+    ])
+
+    // Sei righe distinte: la sessione si crea e tutte le righe restano separate.
+    const beforeSix = stripeCalls.length
+    const six = await checkoutItems([
+      { sku: 'INF-3X2-LEG', quantity: 1 },
+      { sku: 'INF-PELLA-BASE-AVO', quantity: 1 },
+      { sku: 'INF-BASE-RIC-AVO', quantity: 1 },
+      { sku: 'INF-LATO-OGIVA-GRA', quantity: 1 },
+      { sku: 'INF-ANGOLO-OGIVA-LEG', quantity: 1 },
+      { sku: 'INF-1X1-AVO', quantity: 2 },
+    ])
+    assert.equal(six.status, 200, await six.clone().text())
+    const sixLines = (stripeCalls[beforeSix]!.line_items ?? []).filter(line => line.price_data?.product_data?.metadata?.sku)
+    assert.deepEqual(
+      sixLines.map(line => [line.price_data!.product_data!.metadata!.sku, line.price_data!.unit_amount, line.quantity]),
+      [
+        ['INF-3X2-LEG', 9200, 1],
+        ['INF-PELLA-BASE-AVO', 1450, 1],
+        ['INF-BASE-RIC-AVO', 400, 1],
+        ['INF-LATO-OGIVA-GRA', 200, 1],
+        ['INF-ANGOLO-OGIVA-LEG', 200, 1],
+        ['INF-1X1-AVO', 2195, 2],
+      ],
+    )
+
+    // Il tetto resta un tetto: con ventisette righe distinte (tutte le varianti del
+    // prodotto) nemmeno la copia ridotta sta in un valore, e il checkout rifiuta
+    // invece di scrivere una sessione che un lettore vecchio leggerebbe a metà.
+    const beforeCeiling = stripeCalls.length
+    const ceiling = await checkoutItems(product.variants.map(variant => ({ sku: variant.sku, quantity: 1 })))
+    assert.equal(ceiling.status, 400)
+    assert.deepEqual(await ceiling.json(), { error: 'Dati ordine troppo lunghi' })
+    assert.equal(stripeCalls.length, beforeCeiling)
     product.variants = product.variants.map(variant => variant.sku === 'INF-2X2-GRA' ? { ...variant, stockStatus: 'unavailable' } : variant)
     const beforeUnavailable = stripeCalls.length
     const unavailable = await checkout('INF-2X2-GRA')

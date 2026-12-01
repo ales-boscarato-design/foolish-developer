@@ -9,6 +9,7 @@
     "lint": "eslint",
     "verify:fonts": "python3 scripts/test-font-contract.py && python3 scripts/verify-font-assets.py",
     "test:orders": "tsx --test src/lib/stripe-orders.test.ts",
+    "test:items-metadata": "tsx --test src/lib/checkout-items-metadata.test.ts",
     "test:order-ref": "tsx --test src/lib/order-ref.test.ts",
     "test:webhook-stripe": "tsx --test src/app/api/webhook/stripe/route.test.ts",
     "test:reorder": "tsx --test src/lib/reorder.test.ts",

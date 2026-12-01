@@ -339,9 +339,11 @@ export async function planReorder(args: {
     promo: null,
   })
   if (!metadata) {
-    // Con `promo: null` l'unico valore che puo` superare i 500 caratteri e`
-    // `items_json`: l'ordine ha troppe righe per il riordino automatico. Non e`
-    // un indirizzo inutilizzabile, quindi merita il suo codice.
+    // Con `promo: null` l'unico valore che puo` superare il tetto Stripe e` la
+    // lista delle righe: quando nemmeno la copia ridotta (SKU, quantita',
+    // prezzo) sta in un valore metadata, una sessione non sarebbe leggibile per
+    // intero da ogni lettore vivo. Non e` un indirizzo inutilizzabile, quindi
+    // merita il suo codice.
     return refuse('ordine_troppo_grande')
   }
 

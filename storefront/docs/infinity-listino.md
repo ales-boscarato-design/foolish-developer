@@ -118,12 +118,16 @@ invece di mostrare un importo che il checkout non confermerebbe.
   mapping non genera SKU `OSS`, né per i kit né per i ricambi.
 - **Prova d'ordine reale** con pagamento e spedizione, non solo fino alla creazione della
   sessione Stripe.
-- **Limite noto del checkout, non di Infinity:** `items_json` viaggia in un valore metadata
-  Stripe da 500 caratteri. Con le etichette reali di Infinity tre righe distinte stanno in 421
-  caratteri, quattro in 576: la quarta riga riceve «Dati ordine troppo lunghi». Vale per ogni
-  prodotto (il riordino ha lo stesso confine con `ordine_troppo_grande`) e non è stato toccato
-  qui: il test `checkout.infinity.test.ts` fissa il confine. Per allargarlo serve una card sua
-  sul formato dei metadata, non una modifica silenziosa al checkout.
+- **Limite del checkout risolto il 01/12/2026** (card `t_87cd7e08`): `items_json` viveva in un
+  solo valore metadata Stripe da 500 caratteri, e con le etichette reali di Infinity tre righe
+  distinte stavano in 427 caratteri, quattro in 577: la quarta riga riceveva «Dati ordine troppo
+  lunghi». Ora le righe viaggiano in `items_json` finché ci stanno, altrimenti in blocchi
+  (`items_json_1..n` + `items_json_format = chunks_v1` + `items_json_chunks`) letti da un unico
+  decoder condiviso; in `items_json` resta comunque una copia completa con SKU, quantità e prezzo
+  per i lettori della release precedente durante un deploy. Il tetto resta per i carrelli in cui
+  nemmeno quella copia sta in un valore (misurato: ventisette righe distinte lo superano), e anche
+  lì il checkout rifiuta invece di scrivere una sessione che qualcuno leggerebbe a metà. Il
+  confine è fissato in `checkout.infinity.test.ts` e `checkout-items-metadata.test.ts`.
 
 ## Fixture e semina (staging, mai produzione)
 

@@ -1,6 +1,7 @@
 import { cmsServiceSecret } from '@/lib/cms-service-secret'
 import type Stripe from 'stripe'
 import { normalizePromoCode, MAX_CART_SUBTOTAL_CENTS, MAX_CHECKOUT_ITEMS, MAX_ITEM_PRICE_CENTS } from './promo'
+import { readCheckoutItemsMetadata } from './checkout-items-metadata'
 
 const CMS_DEFAULT_URL = 'https://cms-production-1e56.up.railway.app'
 const MAX_SESSION_AMOUNT_CENTS = 1_000_000_000
@@ -477,9 +478,13 @@ export async function attributePaidCheckout(args: {
   const affiliateMarker = normalizePromoCode(rawAffiliateMarker)
   if (!normalizedPromoCode || !affiliateMarker || affiliateMarker !== normalizedPromoCode) throw new AffiliateAttributionError('metadata_invalid')
 
+  // Le righe si rileggono dal formato condiviso (un valore oppure blocchi) e si
+  // ripassano al parser contabile: se il metadata non si legge per intero non si
+  // attribuisce nulla, invece di commissionare un importo parziale.
+  const itemsMetadata = readCheckoutItemsMetadata(args.session)
   const metadata = parseAffiliateCheckoutMetadata({
     promoCode: rawPromoCode,
-    itemsJson: args.session.metadata?.items_json,
+    itemsJson: itemsMetadata.status === 'ok' ? JSON.stringify(itemsMetadata.items) : null,
     amountTotalCents: args.session.amount_total,
   })
   if (!metadata) throw new AffiliateAttributionError('metadata_invalid')
