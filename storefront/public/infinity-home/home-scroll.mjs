@@ -8,8 +8,17 @@ function attach(stage) {
   const asset = u => new URL(u,import.meta.url)
   let viewer, loading=false, active=false, failed=false, mounted=false, raf=0, shown=0, previous=0
   let scrollOrigin=window.scrollY, moved=false, resize
-  const until=()=>Math.min(window.innerHeight*.55,Math.max(260,stage.offsetHeight*.8))
-  const progress=()=>clamp((window.innerHeight*.83 - surface.getBoundingClientRect().top)/until())
+  const viewport=window.visualViewport
+  function progress(){
+    const height=viewport?.height || window.innerHeight
+    const rect=surface.getBoundingClientRect()
+    const top=rect.top-(viewport?.offsetTop || 0)
+    // Let the whole stage enter with breathing room. On short screens that
+    // cannot fit it all, start only once most of the viewport shows the stage.
+    const start=Math.max(height*.26,height-rect.height-Math.min(42,height*.05))
+    const span=Math.min(height*.55,Math.max(260,stage.offsetHeight*.8),start-height*.14)
+    return clamp((start-top)/span)
+  }
   function detach(){
     if(failed)return
     failed=true;abort.abort();cancelAnimationFrame(raf)
@@ -20,14 +29,18 @@ function attach(stage) {
   function draw(now){
     raf=0
     if(!viewer || !active || failed) return
-    const target=moved ? progress() : 0
+    const target=mounted && moved ? progress() : 0
     const dt=previous?Math.min((now-previous)/1000,.09):1/60
     previous=now
     const gap=target-shown
     shown+=Math.sign(gap)*Math.min(Math.abs(gap)*(1-Math.exp(-7*dt)),.93*dt)
     if(Math.abs(target-shown)<.0015) shown=target
     try{viewer.render(shown)}catch{detach();return}
-    if(!mounted){mounted=true;stage.dataset.motion='live'}
+    if(!mounted){
+      mounted=true;stage.dataset.motion='live'
+      // Even if scrolling beat the download, show the original pose first.
+      if(moved && progress()>0) schedule()
+    }
     stage.dataset.progress=shown.toFixed(3)
     if(target!==shown) schedule()
   }
@@ -60,6 +73,7 @@ function attach(stage) {
   visibility.observe(surface)
   window.addEventListener('scroll',wakeAndLoad,{passive:true,signal:abort.signal})
   window.addEventListener('resize',schedule,{passive:true,signal:abort.signal})
+  viewport?.addEventListener('resize',schedule,{passive:true,signal:abort.signal})
   reduced.addEventListener('change',detach)
   return detach
 }
