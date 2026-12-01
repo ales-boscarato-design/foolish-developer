@@ -299,7 +299,7 @@
   "privacy": {
     "meta": "Datenschutzrichtlinie — The Foolish Butcher",
     "title": "Datenschutzrichtlinie",
-    "lastUpdated": "Letzte Aktualisierung: Mai 2025",
+    "lastUpdated": "Zuletzt aktualisiert: Dezember 2026",
     "dataController": "Verantwortlicher für die Datenverarbeitung",
     "collectedData": "Erhobene Daten",
     "collectedDataIntro": "Beim Kauf erheben wir:",
@@ -315,16 +315,17 @@
       "orderManagement": "Bestellabwicklung und -verwaltung",
       "shippingUpdates": "Versandstatus-Kommunikation",
       "afterSales": "Kundendienst",
-      "taxCompliance": "Steuer- und Buchführungspflichten"
+      "taxCompliance": "Steuer- und Buchführungspflichten",
+      "marketing": "Messung von Werbekampagnen (Meta-Pixel), nur mit Ihrer Einwilligung"
     },
     "legalBasis": "Rechtsgrundlage",
-    "legalBasisText": "Die Verarbeitung ist für die Erfüllung des Kaufvertrags (Art. 6.1.b DSGVO) und zur Erfüllung gesetzlicher Verpflichtungen (Art. 6.1.c DSGVO) erforderlich.",
+    "legalBasisText": "Die Verarbeitung ist für die Erfüllung des Kaufvertrags (Art. 6.1.b DSGVO) und zur Erfüllung gesetzlicher Verpflichtungen (Art. 6.1.c DSGVO) erforderlich. Die Messung von Kampagnen mit dem Meta-Pixel erfolgt ausschließlich auf Grundlage Ihrer Einwilligung (Art. 6 Abs. 1 lit. a DSGVO) und kann jederzeit widerrufen werden.",
     "retention": "Speicherung",
     "retentionText": "Daten werden für die zur Bestellabwicklung erforderliche Zeit und für steuerliche Verpflichtungen gemäß italienischem Recht 10 Jahre lang gespeichert.",
     "dataSubjectRights": "Betroffenenrechte",
     "dataSubjectRightsText": "Gemäß DSGVO (Art. 15–22) haben Sie das Recht auf Auskunft, Berichtigung, Löschung Ihrer Daten, Widerspruch zur Verarbeitung und Datenübertragbarkeit. Schreiben Sie an {email}.",
     "cookies": "Cookies",
-    "cookiesText": "Diese Website verwendet keine Profiling- oder Tracking-Cookies von Drittanbietern. Es werden nur technische Cookies verwendet, die für die Warenkorbfunktionalität erforderlich sind."
+    "cookiesText": "Diese Website verwendet technische Cookies, die für Warenkorb und Sitzung erforderlich sind. Mit Ihrer Einwilligung verwendet sie außerdem das Meta-Pixel (Facebook und Instagram), das uns zeigt, welche Kampagnen Besuche und Käufe bringen: Es sind die Cookies „_fbp“ und „_fbc“, die das Pixel setzt, und Ihre Wahl wird im Cookie „foolish_consent“ gespeichert. Ohne Einwilligung wird das Pixel nicht geladen und es wird kein Ereignis an Meta gesendet. Sie können Ihre Wahl jederzeit über den Link „Cookies“ im Fußbereich ändern: Ab diesem Moment senden wir keine Ereignisse mehr, und das Pixel lädt auf der nächsten Seite nicht mehr. Die Website verwendet keine weiteren Profiling-Cookies von Drittanbietern."
   },
   "account": {
     "meta": "Deine Bestellungen — The Foolish Butcher",
@@ -793,5 +794,13 @@
       "cta": "FOOLISH INFINITY entdecken",
       "posterAlt": "Eine FOOLISH INFINITY Übungshaut mit Steckrändern"
     }
+  },
+  "consent": {
+    "title": "Cookies",
+    "body": "Wir verwenden technische Cookies für den Warenkorb und – nur mit Ihrer Einwilligung – das Meta-Pixel zur Messung unserer Kampagnen. Sie können Ihre Entscheidung jederzeit ändern.",
+    "acceptAll": "Alle akzeptieren",
+    "essentialOnly": "Nur notwendige",
+    "learnMore": "Datenschutz",
+    "settings": "Cookies"
   }
 }

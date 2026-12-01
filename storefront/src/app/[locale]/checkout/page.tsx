@@ -17,6 +17,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { cmsImageUrl } from '@/lib/cms'
 import { deliveryEstimateAfterNetworkError, formatDeliveryDate } from '@/lib/delivery-estimate'
+import { readMarketingConsentFromCookieString } from '@/lib/meta-consent'
 
 // Postal code format per country
 const POSTAL_CODE_RE: Record<string, RegExp> = {
@@ -499,6 +500,11 @@ export default function CheckoutPage() {
           },
           fiscalCode: fiscalCode || undefined,
           billingAddress: billingDifferent ? billing : undefined,
+          // Consenso marketing del visitatore: il webhook lo legge dai metadata
+          // della sessione e manda la Conversions API solo se e' `true`. Un
+          // consenso che resta nel browser non e' verificabile dal server, e
+          // senza questo campo il Purchase server-side non partirebbe mai.
+          metaConsent: readMarketingConsentFromCookieString(document.cookie),
           promoCode: promoIsValidForCart ? promoCode : undefined,
           // Extra-UE: il gettone firmato dal server con il prezzo mostrato qui.
           // Il checkout non si fida di un prezzo mandato dal browser: o

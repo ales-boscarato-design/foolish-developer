@@ -11,6 +11,8 @@ import { routing } from '@/i18n/routing'
 import { notFound } from 'next/navigation'
 import { Footer } from '@/components/Footer'
 import { PromoBar } from '@/components/PromoBar'
+import { MetaPixel } from '@/components/MetaPixel'
+import { ConsentBanner } from '@/components/ConsentBanner'
 
 const BASE_URL = 'https://thefoolishbutcher.com'
 
@@ -101,6 +103,10 @@ export default async function LocaleLayout({
               <NavWrapper />
               <main className="flex-1">{children}</main>
               <Footer />
+              {/* Il pixel esiste solo con il consenso marketing: il componente
+                  non renderizza nulla finche' il visitatore non ha scelto. */}
+              <MetaPixel pixelId={process.env.NEXT_PUBLIC_META_PIXEL_ID} />
+              <ConsentBanner />
             </CartProvider>
           </NextIntlClientProvider>
         </SmoothScrollProvider>
