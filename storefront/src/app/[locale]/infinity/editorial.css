@@ -79,3 +79,34 @@
 @media (max-width: 700px) {
   .skin-inspection { grid-template-columns: minmax(0, 1fr); }
 }
+
+/*
+ * Etichette lunghe (tedesco in particolare) su schermo stretto: i comandi vanno a capo
+ * dentro il proprio bottone invece di essere tagliati o di allargare la griglia.
+ */
+.infinity-page .actions button,
+.infinity-page .infinity-cart-actions button,
+.infinity-page .infinity-cart-actions a,
+.infinity-page .infinity-price-columns dd button,
+.infinity-page .infinity-price-columns dd a,
+.infinity-page .skin-actions button,
+.infinity-page .skin-actions label,
+.infinity-page .builder-formats label,
+.infinity-page .frame-colors label,
+.infinity-page .scroll-hero-skip {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .infinity-page .actions,
+  .infinity-page .infinity-cart-actions,
+  .infinity-page .infinity-price-columns dd,
+  .infinity-page .skin-actions { flex-wrap: wrap; gap: .5rem 0; }
+  .infinity-page .builder-formats label,
+  .infinity-page .frame-colors label { padding-inline: .25rem; }
+}

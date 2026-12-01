@@ -85,7 +85,7 @@ export default async function InfinityPage({ params }: { params: Promise<{ local
           <div className="stage" id="stage" data-mode="static">{forms.map(form => <figure key={form.id} className={`p-${form.id}`}>{finishes.map(finish => <img key={finish.id} className={`frame-render frame-${finish.id}`} loading="lazy" src={`${A}/${form.imageBase}-${finish.assetColor}.webp`} width={940} height={575} alt={finish.assetIndicative ? t('builder.renderAltIndicative', { cells: form.cells, finish: finish.label }) : t('builder.renderAlt', { cells: form.cells, finish: finish.label })}/>)}<figcaption className="kit-caption"><span>{form.note}</span><span className="kit-price" id={`kit-price-${form.id}`}>{t('builder.kitComplete')} <strong>{form.price.consistent && form.price.priceCents !== null ? money(form.price.priceCents) : t('builder.priceUnavailable')}</strong></span></figcaption></figure>)}<div id="canvas" hidden tabIndex={0} aria-label={t('builder.canvasLabel')}/></div>
           <Stage3D/><InfinityConfigurator product={product} locale={locale}/>
         </fieldset><p className="caption">{t('builder.caption')}</p>
-        {delivery && <p className="infinity-delivery-promise">{t(locale === 'it' ? 'delivery.promiseItaly' : 'delivery.promise', delivery)}</p>}
+        {delivery && <p className="infinity-delivery-promise">{t(locale === 'it' ? 'delivery.promiseItaly' : 'delivery.promise', { productionDays: delivery.productionDays, transitDays: delivery.transitDays })}</p>}
         <section className="infinity-price-list" id="prezzi" aria-labelledby="prezzi-titolo" tabIndex={-1}>
           <h3 id="prezzi-titolo">{t('prices.title')}</h3>
           <div className="infinity-price-columns">
