@@ -145,11 +145,12 @@ function reset(behaviour: Behaviour = 'ok') {
 async function read(
   skus: string[],
   now: string,
-  overrides: { secret?: string; useCache?: boolean } = {},
+  overrides: { secret?: string; useCache?: boolean; pieces?: number[] } = {},
 ): Promise<ProductionQueueReadResult> {
   await ready
   return readProductionQueueEstimate({
     skus,
+    pieces: overrides.pieces,
     deps: {
       cmsUrl,
       secret: overrides.secret ?? SECRET,
@@ -463,4 +464,56 @@ test('proiezione pubblica: niente dettaglio operativo, unavailable invariato', a
   reset('orders-500')
   const failure = unavailable(await read(['DBL-A4'], '2026-11-20T12:00:00.000Z'))
   assert.deepEqual(toPublicProductionQueueEstimate(failure), failure)
+})
+
+// ── Carrello con lo stesso SKU su due righe ───────────────────────────────
+test('lettore: due righe dello stesso SKU sommano i pezzi, non rompono il payload', async () => {
+  reset()
+  // Il carrello permette due righe con lo stesso SKU quando cambiano gli
+  // attributi selezionati (chiave `sku + attributi`). I pezzi del cliente sono
+  // 2 + 3, non due elenchi disallineati: prima questi arrivavano come
+  // `invalid_payload` e il checkout non congelava nessuna promessa.
+  const result = ok(await read(['DBL-A4', 'DBL-A4'], '2026-11-20T12:00:00.000Z', { pieces: [2, 3] }))
+  assert.equal(result.requested.length, 1)
+  assert.equal(result.requested[0]!.sku, 'DBL-A4')
+  assert.equal(result.requested[0]!.quantity, 5)
+  assert.equal(result.extraDays, 0)
+
+  // La somma entra davvero nel calcolo: 20 in coda + 5 richiesti = 25 -> +1.
+  state.orders = [{
+    id: 9301,
+    orderNumber: 'FOOLISH-DOUBLE-SKU',
+    createdAt: '2026-11-20T08:00:00.000Z',
+    paymentStatus: 'paid',
+    lineItems: [{ sku: 'DBL-A4', quantity: 20 }],
+  }]
+  const busy = ok(await read(['DBL-A4', 'DBL-A4'], '2026-11-20T12:00:00.000Z', { pieces: [2, 3] }))
+  assert.equal(busy.requested[0]!.quantity, 5)
+  assert.equal(busy.extraDays, 1)
+})
+
+// ── Tempo base non intero nel catalogo ────────────────────────────────────
+test('lettore: productionDays non intero -> unavailable, mai un eccezione', async () => {
+  reset()
+  state.catalog = fixtures.catalog.map((product) => ({
+    ...(product as Record<string, unknown>),
+    productionDays: 2.5,
+  }))
+
+  // `addWorkingDays` solleva su giorni non interi: se il valore arriva fin li',
+  // la rotta pubblica risponde 500. Il lettore non solleva per contratto, quindi
+  // il valore non valido deve diventare `unavailable` prima del calcolo.
+  const result = unavailable(await read(['DBL-A4'], '2026-11-20T12:00:00.000Z'))
+  assert.equal(result.reason, 'invalid_payload')
+  assert.equal(result.detail, 'production_days_invalid')
+
+  // Controllo di non-vacuita': con un tempo base valido la stessa lettura e' ok.
+  reset()
+  state.catalog = fixtures.catalog.map((product) => ({
+    ...(product as Record<string, unknown>),
+    productionDays: 2,
+  }))
+  const healthy = ok(await read(['DBL-A4'], '2026-11-20T12:00:00.000Z'))
+  assert.equal(healthy.lines[0]!.productionDays, 2)
+  assert.equal(healthy.totalDays, 2)
 })

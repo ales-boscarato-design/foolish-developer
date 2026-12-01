@@ -7,7 +7,7 @@ Base verificata: `origin/main` `a15d8452236bd2cbe908c094f351d71558a57a83` (contr
 consegna è costruita su `origin/main` `0bf0cee` e le suite sono state rieseguite su quella base.
 Implementazione di riferimento e prove: `storefront/src/lib/production-queue.ts`,
 `storefront/src/lib/production-queue.fixtures.json`, `storefront/src/lib/production-queue.test.ts`
-(20 test verdi, `npx tsx --test`; `tsc --strict --noEmit` sul modulo: 0 errori).
+(24 test verdi, `npx tsx --test`; `tsc --strict --noEmit` sul modulo: 0 errori).
 
 ---
 
@@ -115,6 +115,16 @@ esplicita.
 oggi ricadono in `unknownPieces`. Escluderli richiede una decisione di Alessandro (quali SKU
 non consumano capacità dei fogli); fino a quella decisione la stima è più alta, mai più bassa.
 
+Se è lo **SKU richiesto** dal cliente a non avere un formato, i suoi pezzi si attribuiscono a
+ogni formato una volta sola: il bucket `unknown` di `requestedPiecesByFormat` li contiene già,
+quindi non si sommano una seconda volta. Contarli due volte prometteva +1 giorno con 11 pezzi
+e +2 con 21, contro la soglia inclusa dei 20 (corretto il 01/12/2026, test
+`coda: i pezzi del cliente su uno SKU senza formato contano una volta sola`).
+
+Due righe dello stesso SKU (il carrello le ammette: la chiave è SKU **più** attributi
+selezionati) sono un unico carico sullo stesso formato: i pezzi si sommano, sia nella rotta sia
+nel lettore, prima di confrontare la lista degli SKU con quella delle quantità.
+
 ### 4.3 Capacità per formato
 
 L'unico valore dichiarato è 20 pezzi/giorno. La costante è unica per tutti i formati finché
@@ -146,11 +156,12 @@ restituisce lo stesso oggetto arricchito con `catalogState`, `ordersWindowHours`
 (dati operativi, per diagnosi e monitoraggio).
 
 **Sulla rotta HTTP esce una proiezione** (`toPublicProductionQueueEstimate`): `state`, `dayKey`,
-`computedAt`, `batchSize`, `extraDays`, `requested`, `catalogState` e, in caso di guasto,
-`reason`/`detail`. Non escono `loads`, `extraDaysByFormat`, `unknownSkus`, `unknownPieces`,
-`excludedOrders` e `ordersRead`: la rotta è pubblica (carrello e checkout sono client-side,
-prima del login) e quei campi direbbero quanto lavoro c'è in laboratorio oggi e quali numeri
-d'ordine sono stati esclusi.
+`computedAt`, `batchSize`, `extraDays`, `totalDays`, `promisedProductionDate`, `lines`,
+`productionDaysAssumedZero`, `requested`, `catalogState` e, in caso di guasto,
+`reason`/`detail`. Non escono `loads`, `extraDaysByFormat`, `requestedPiecesByFormat`,
+`unknownSkus`, `unknownPieces`, `excludedOrders`, `ordersRead` e `ordersWindowHours`: la rotta è
+pubblica (carrello e checkout sono client-side, prima del login) e quei campi direbbero quanto
+lavoro c'è in laboratorio oggi e quali numeri d'ordine sono stati esclusi.
 
 ```ts
 type ProductionQueueEstimate =
@@ -162,7 +173,8 @@ type ProductionQueueEstimate =
       loads: Record<SheetFormat, number>            // pezzi per formato (formato ignoto già distribuito)
       extraDaysByFormat: Record<SheetFormat, number>
       extraDays: number              // massimo fra i formati richiesti
-      requested: Array<{ sku: string; format: string | null }>
+      requestedPiecesByFormat: Record<SheetFormat, number>  // righe senza formato nel bucket `unknown`
+      requested: Array<{ sku: string; format: string | null; quantity: number; extraDays: number }>
       unknownSkus: string[]
       unknownPieces: number
       excludedOrders: Array<{ orderNumber: string | null; reason: 'payment_failed' | 'cancelled' }>
@@ -170,6 +182,10 @@ type ProductionQueueEstimate =
       catalogState: 'ok' | 'unavailable'  // 'unavailable' = ogni pezzo in unknownPieces
       ordersWindowHours: number           // 96
       ordersRead: number                  // documenti letti (deve valere totalDocs)
+      lines: Array<{ sku, format, quantity, productionDays, extraDays, days }>
+      totalDays: number                   // massimo delle righe, mai la somma
+      promisedProductionDate: string      // giorni lavorativi italiani
+      productionDaysAssumedZero: string[] // SKU senza tempo base dichiarato (0 assunto)
     }
   | {
       state: 'unavailable'
@@ -263,6 +279,11 @@ Header: x-storefront-secret: $STOREFRONT_API_SECRET
 - Catalogo: `/api/products?where[active][equals]=true&sort=order&depth=0&limit=500`. Catalogo
   non leggibile → indice vuoto → tutti i pezzi in `unknownPieces` (prudente) e
   `catalogState: 'unavailable'`, così un guasto non si legge come "catalogo senza formati".
+- `productionDays` **assente** (prodotto non su ordinazione) → base assunta 0, dichiarata in
+  `productionDaysAssumedZero`. `productionDays` **dichiarato ma non intero** (o negativo) è un
+  dato rotto: `addWorkingDays` solleva sui giorni frazionari, quindi la stima diventa
+  `unavailable` (`invalid_payload` / `production_days_invalid`) e la rotta pubblica risponde
+  200 con quello stato, mai 500.
 - Cache di processo 60 s, coerente con l'ISR: si salvano solo letture riuscite e complete,
   chiaviate per giornata di produzione. Un errore non viene mai messo in cache.
 - Porta e secret sono parametri (`deps.cmsUrl`, `deps.secret`): i test usano uno stub HTTP su
@@ -273,7 +294,8 @@ carrello per carrello e checkout. La risposta è la stessa nei tre casi; per il 
 `extraDays` è il massimo fra i formati, mai la somma. Lo stato HTTP è 200 anche quando la stima
 non è disponibile (è un valore del contratto); 400 solo per una richiesta malformata (nessuno
 SKU, più di 50 SKU **distinti**, SKU vuoto o troppo lungo). I parametri ripetuti sullo stesso SKU
-valgono una volta sola: il tetto è sui formati da stimare, non sui parametri dell'URL.
+valgono un solo formato da stimare, ma le loro quantità si **sommano**: un carrello con due righe
+dello stesso SKU non è una richiesta malformata.
 
 ---
 
@@ -310,16 +332,18 @@ Comandi:
 
 ```
 cd storefront
-npm run test:production-queue          # calcolo puro + fixture -> 22/22
-npm run test:production-queue-server   # lettore CMS + endpoint, stub HTTP su porta effimera -> 30/30
-npm run test:production-eta            # vista, ripiego, snapshot immutabile e flusso checkout -> 34/34
+npm run test:production-queue          # calcolo puro + fixture -> 24/24
+npm run test:production-queue-server   # lettore CMS + endpoint, stub HTTP su porta effimera -> 34/34
+npm run test:production-eta            # vista, ripiego, snapshot immutabile e flusso checkout -> 35/35
 ```
 
 Il lettore (`production-queue-service.test.ts`) copre la scala 19/20/21/40/41, la finestra del
 lunedì con un ordine di sabato, troncatura/`hasNextPage`/`totalDocs` mancante, CMS 500/401/corpo
-non JSON/rete chiusa/secret assente e catalogo giù. La rotta
-(`src/app/api/produzione/coda/route.test.ts`) copre 200 con stima, carrello misto, 400 per
-richiesta malformata e CMS giù → `unavailable` senza `extraDays`.
+non JSON/rete chiusa/secret assente, catalogo giù, due righe dello stesso SKU e un tempo base
+non intero. La rotta
+(`src/app/api/produzione/coda/route.test.ts`) copre 200 con stima, carrello misto, SKU ripetuto
+con quantità sommate, 400 per richiesta malformata, `productionDays` non intero → 200
+`unavailable` e CMS giù → `unavailable` senza `extraDays`.
 
 ---
 

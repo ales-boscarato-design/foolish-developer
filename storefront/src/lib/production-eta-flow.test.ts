@@ -407,6 +407,35 @@ test('checkout: un nuovo ordine nella coda non riscrive lo snapshot gia\' salvat
   assert.deepEqual(state.posts[0]!.productionEtaSnapshot, frozen)
 })
 
+test('checkout: due righe dello stesso SKU non perdono la promessa', async () => {
+  // Il carrello permette due righe dello stesso SKU quando cambiano gli
+  // attributi (chiave `sku + attributi`). Prima questo carrello arrivava al
+  // lettore come elenchi disallineati: `productionEtaDays` assente e snapshot
+  // `unavailable` con CMS sano. I pezzi sono 2 + 3 = 5, la promessa e' la base
+  // del prodotto (2 giorni) con la coda vuota.
+  const result = await createOrderInCMS(checkoutSession([
+    { sku: 'DBL-A4', qty: 2, name: 'T-Sheet DBL', variantLabel: 'A4', price: 20 },
+    { sku: 'DBL-A4', qty: 3, name: 'T-Sheet DBL', variantLabel: 'A4', price: 20 },
+  ]))
+
+  assert.equal(result.created, true)
+  assert.equal(state.posts.length, 1)
+  const posted = state.posts[0]!
+  assert.equal(posted.productionEtaDays, 2)
+
+  const snapshot = posted.productionEtaSnapshot as Record<string, unknown>
+  assert.equal(snapshot.state, 'frozen')
+  assert.equal(snapshot.days, 2)
+  assert.deepEqual(snapshot.lines, [{
+    sku: 'DBL-A4',
+    format: 'a4',
+    quantity: 5,
+    productionDays: 2,
+    extraDays: 0,
+    days: 2,
+  }])
+})
+
 test('checkout: con il CMS giu\' l\'ordine si crea comunque, senza promessa inventata', async () => {
   state.failOrders = true
 

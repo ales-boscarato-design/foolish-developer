@@ -442,12 +442,19 @@ export function computeProductionEstimate(args: {
   // Carico proiettato: quello che l'ordine del cliente trova davanti a se'.
   // I pezzi a formato ignoto — della coda e della richiesta — si attribuiscono a
   // ogni formato (non sappiamo dove finiranno: mai una stima piu' corta).
+  //
+  // Nel bucket `unknown` pero' i pezzi richiesti senza formato sono GIA' dentro
+  // `requestedPiecesByFormat.unknown`: sommarli di nuovo li contava due volte,
+  // e con 11 pezzi su uno SKU senza formato la promessa diventava +1 giorno
+  // (21 pezzi -> +2) contro la soglia inclusa dei 20.
   const loads: Record<SheetFormat, number> = {}
   for (const format of formats) {
+    const unknownShare = format === 'unknown'
+      ? collected.unknownPieces
+      : collected.unknownPieces + requestedUnknownPieces
     loads[format] = (collected.loads[format] ?? 0)
-      + collected.unknownPieces
+      + unknownShare
       + (requestedPiecesByFormat[format] ?? 0)
-      + requestedUnknownPieces
   }
 
   const extraDaysByFormat: Record<SheetFormat, number> = {}

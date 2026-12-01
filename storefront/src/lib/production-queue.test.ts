@@ -10,6 +10,7 @@ import {
   formatFromVariant,
   productionQueueDayKey,
   romeDayKey,
+  type CatalogProductInput,
   type ProductionQueueEstimate,
   type ProductionQueueOk,
 } from './production-queue'
@@ -28,7 +29,7 @@ interface FixtureScenario {
 
 const fixtures = JSON.parse(
   readFileSync(new URL('./production-queue.fixtures.json', import.meta.url), 'utf8'),
-) as { catalog: unknown[]; scenarios: FixtureScenario[] }
+) as { catalog: CatalogProductInput[]; scenarios: FixtureScenario[] }
 
 function scenario(id: string): FixtureScenario {
   const found = fixtures.scenarios.find((candidate) => candidate.id === id)
@@ -115,6 +116,38 @@ test('coda: formati diversi non si sommano', () => {
   assert.equal(notSummed.extraDaysByFormat.a5, 0)
   // 44 pezzi totali darebbero 2 giorni: il formato piu' carico ne da' uno.
   assert.equal(notSummed.extraDays, 1)
+})
+
+test('coda: due formati entrambi sopra soglia non sommano i giorni', () => {
+  // `formats-not-summed` ha un solo formato sopra soglia: da sola non distingue
+  // il massimo dalla somma sull'aggregato `extraDays`. Qui entrambi i formati
+  // sono a +1: il carrello promette 1 giorno, non 2.
+  const result = computeProductionEstimate({
+    orders: [
+      {
+        id: 401,
+        createdAt: '2026-11-20T08:00:00.000Z',
+        paymentStatus: 'paid',
+        lineItems: [{ sku: 'DBL-A4', quantity: 25 }],
+      },
+      {
+        id: 402,
+        createdAt: '2026-11-20T09:00:00.000Z',
+        paymentStatus: 'paid',
+        lineItems: [{ sku: 'DBL-A5', quantity: 25 }],
+      },
+    ],
+    products: fixtures.catalog,
+    now: new Date('2026-11-20T12:00:00.000Z'),
+    skus: ['DBL-A4', 'DBL-A5'],
+    pieces: [1, 1],
+    ordersComplete: true,
+  })
+  assert.equal(result.state, 'ok', JSON.stringify(result))
+  if (result.state !== 'ok') return
+  assert.equal(result.extraDaysByFormat.a4, 1)
+  assert.equal(result.extraDaysByFormat.a5, 1)
+  assert.equal(result.extraDays, 1)
 })
 
 test('coda: pagato, in attesa e rimborsato contano; fallito e annullato no', () => {
@@ -267,7 +300,7 @@ test('funzioni pure: formati, SKU base, soglia', () => {
 })
 
 test('funzioni pure: indice formati costruito dal catalogo CMS', () => {
-  const index = buildFormatIndex(fixtures.catalog as never)
+  const index = buildFormatIndex(fixtures.catalog)
   assert.equal(index.get('DBL-A4'), 'a4')
   assert.equal(index.get('DUO-A5-PELLE'), 'a5')
   assert.equal(index.get('FP-15'), '15x15')
@@ -321,4 +354,35 @@ test('coda: uno SKU richiesto senza formato eredita il carico massimo della gior
   // Controllo di non-vacuita': a giornata vuota lo stesso SKU resta +0.
   const idle = run([])
   assert.equal(idle.state === 'ok' ? idle.extraDays : null, 0)
+})
+
+test('coda: i pezzi del cliente su uno SKU senza formato contano una volta sola', () => {
+  // Lo SKU richiesto non e' in catalogo: il suo formato e' ignoto, quindi il
+  // pezzo va attribuito a ogni formato. Quello che non deve succedere e' che il
+  // bucket `unknown` — che gia' contiene i pezzi richiesti — li sommi una
+  // seconda volta: con la formula precedente 11 pezzi promettevano +1 giorno e
+  // 21 ne promettevano +2, contro la soglia inclusa dei 20.
+  const run = (pieces: number) => computeProductionEstimate({
+    orders: [],
+    products: fixtures.catalog,
+    now: new Date('2026-11-20T12:00:00.000Z'),
+    skus: ['LEGACY-XYZ'],
+    pieces: [pieces],
+    ordersComplete: true,
+  })
+
+  const eleven = run(11)
+  assert.equal(eleven.state, 'ok', JSON.stringify(eleven))
+  if (eleven.state !== 'ok') return
+  assert.equal(eleven.loads.unknown, 11, 'il carico ignoto conta i pezzi una volta sola')
+  assert.equal(eleven.requestedPiecesByFormat.unknown, 11)
+  assert.equal(eleven.requested[0]!.quantity, 11)
+  assert.equal(eleven.extraDays, 0)
+
+  const twentyOne = run(21)
+  assert.equal(twentyOne.state, 'ok', JSON.stringify(twentyOne))
+  if (twentyOne.state !== 'ok') return
+  assert.equal(twentyOne.loads.unknown, 21)
+  assert.equal(twentyOne.requestedPiecesByFormat.unknown, 21)
+  assert.equal(twentyOne.extraDays, 1)
 })

@@ -29,10 +29,11 @@ const fixtures = JSON.parse(
 interface StubState {
   down: boolean
   orders: unknown[]
+  catalog: unknown[]
   ordersCalls: number
 }
 
-const state: StubState = { down: false, orders: [], ordersCalls: 0 }
+const state: StubState = { down: false, orders: [], catalog: fixtures.catalog, ordersCalls: 0 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -66,8 +67,8 @@ const server = createServer((req: IncomingMessage, res: ServerResponse) => {
   }
   if (url.pathname === '/api/products') {
     return sendJson(res, 200, {
-      docs: fixtures.catalog,
-      totalDocs: fixtures.catalog.length,
+      docs: state.catalog,
+      totalDocs: state.catalog.length,
       hasNextPage: false,
     })
   }
@@ -102,6 +103,7 @@ before(async () => {
 beforeEach(() => {
   resetProductionQueueReadCache()
   state.ordersCalls = 0
+  state.catalog = fixtures.catalog
 })
 
 function request(query: string) {
@@ -226,4 +228,38 @@ test('rotta: CMS giu -> 200 unavailable cms_unavailable, nessun extraDays', asyn
   // Il punto della card: un guasto CMS non puo' diventare "coda vuota".
   assert.equal('extraDays' in body, false)
   assert.equal('loads' in body, false)
+})
+
+test('rotta: due righe dello stesso SKU sommano i pezzi, non danno 400', async () => {
+  state.down = false
+  state.orders = [paidOrder('DBL-A4', 20)]
+
+  // Due righe dello stesso SKU (attributi diversi) con le quantita' vere:
+  // 2 + 3 = 5 pezzi del cliente, sopra i 20 in coda -> +1 giorno.
+  const response = await GET(request('?sku=DBL-A4&sku=DBL-A4&pieces=2&pieces=3'))
+  assert.equal(response.status, 200)
+  const body = await response.json() as Record<string, unknown>
+  assert.equal(body.state, 'ok')
+  assert.equal(body.extraDays, 1)
+  assert.deepEqual(body.requested, [{ sku: 'DBL-A4', format: 'a4', quantity: 5, extraDays: 1 }])
+  assert.equal(state.ordersCalls, 1, 'la lettura e\' una sola, non una per riga')
+})
+
+test('rotta: productionDays non intero -> 200 unavailable, mai un 500', async () => {
+  state.down = false
+  state.catalog = fixtures.catalog.map((product) => ({
+    ...(product as Record<string, unknown>),
+    productionDays: 2.5,
+  }))
+
+  // Prima la rotta sollevava da `addWorkingDays` e Next rispondeva 500: il
+  // cliente vedeva un errore invece di "stima non disponibile".
+  const response = await GET(request('?sku=DBL-A4&pieces=1'))
+  assert.equal(response.status, 200)
+  const body = await response.json() as Record<string, unknown>
+  assert.equal(body.state, 'unavailable')
+  assert.equal(body.reason, 'invalid_payload')
+  assert.equal(body.detail, 'production_days_invalid')
+  assert.equal('extraDays' in body, false)
+  assert.equal('totalDays' in body, false)
 })

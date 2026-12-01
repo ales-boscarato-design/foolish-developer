@@ -3,6 +3,7 @@ import {
   parseQueuePieces,
   parseQueueSkus,
   readProductionQueueEstimate,
+  sumPiecesBySku,
   toPublicProductionQueueEstimate,
 } from '@/lib/production-queue-service'
 
@@ -40,20 +41,27 @@ function badRequest(detail: string) {
 export async function GET(req: NextRequest) {
   // Validazione prima di qualunque lettura: una richiesta malformata non deve
   // toccare il CMS.
-  const parsed = parseQueueSkus(req.nextUrl.searchParams.getAll('sku'))
+  const rawSkus = req.nextUrl.searchParams.getAll('sku')
+  const parsed = parseQueueSkus(rawSkus)
   if (!parsed.ok) return badRequest(parsed.detail)
 
+  // Due righe dello stesso SKU (stesso SKU, attributi selezionati diversi) sono
+  // un unico carico sullo stesso formato: i pezzi si sommano PRIMA di
+  // confrontarli con gli SKU distinti. Prima un carrello legittimo finiva in
+  // 400 `pieces_invalid` solo perche' lo stesso SKU compariva due volte.
   const rawPieces = req.nextUrl.searchParams.getAll('pieces')
-  if (rawPieces.length > 0 && rawPieces.length !== parsed.skus.length) {
+  if (rawPieces.length > 0 && rawPieces.length !== rawSkus.length) {
     return badRequest('pieces_invalid')
   }
-  const pieces = rawPieces.length > 0
-    ? rawPieces.map((value) => Number(value))
-    : parsed.skus.map(() => 1)
-  const parsedPieces = parseQueuePieces(pieces, parsed.skus.length)
+  const requested = rawPieces.length > 0
+    ? sumPiecesBySku(rawSkus, rawPieces.map((value) => Number(value)))
+    // Senza `pieces` vale 1 per SKU distinto: il minimo acquistabile, non il
+    // numero di parametri ripetuti.
+    : { skus: parsed.skus, pieces: parsed.skus.map(() => 1) }
+  const parsedPieces = parseQueuePieces(requested.pieces, requested.skus.length)
   if (!parsedPieces.ok) return badRequest(parsedPieces.detail)
 
-  const estimate = await readProductionQueueEstimate({ skus: parsed.skus, pieces: parsedPieces.pieces })
+  const estimate = await readProductionQueueEstimate({ skus: requested.skus, pieces: parsedPieces.pieces })
   // Proiezione pubblica: la rotta e' raggiungibile da chiunque, quindi non esce
   // il dettaglio operativo (pezzi per formato, SKU fuori catalogo, ordini
   // esclusi con i loro numeri).

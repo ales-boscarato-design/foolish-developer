@@ -169,7 +169,7 @@ interface CachedDay {
   orders: unknown[]
   products: unknown[] | null
   catalogState: 'ok' | 'unavailable'
-  productionDaysBySku: Record<string, number>
+  productionDays: ProductionDaysIndex
 }
 
 /**
@@ -217,6 +217,33 @@ export function parseQueueSkus(
 
 /** Tetto ai pezzi richiesti in una singola riga: oltre non e' un ordine, e' un payload rotto. */
 export const PRODUCTION_QUEUE_MAX_PIECES_PER_LINE = 100_000
+
+/**
+ * Somma i pezzi delle righe che ripetono lo stesso SKU.
+ *
+ * Il carrello identifica una riga con `sku + attributi selezionati`, quindi lo
+ * stesso SKU puo' comparire due volte (stessa variante, attributi diversi).
+ * Per la coda di produzione quelle righe sono un unico carico sullo stesso
+ * formato: sommarle qui evita che un carrello legittimo arrivi al calcolo con
+ * meno SKU che pezzi (che il lettore rifiuterebbe come `pieces_invalid`) e che
+ * il checkout perda la promessa. L'ordine e' quello della prima occorrenza.
+ */
+export function sumPiecesBySku(
+  skus: readonly string[],
+  pieces: readonly number[],
+): { skus: string[]; pieces: number[] } {
+  const order: string[] = []
+  const totals = new Map<string, number>()
+  for (let index = 0; index < skus.length; index += 1) {
+    const sku = skus[index]!.trim()
+    if (!totals.has(sku)) {
+      totals.set(sku, 0)
+      order.push(sku)
+    }
+    totals.set(sku, totals.get(sku)! + (pieces[index] ?? 0))
+  }
+  return { skus: order, pieces: order.map((sku) => totals.get(sku)!) }
+}
 
 /**
  * Quantita' richieste, allineate per posizione a `skus`.
@@ -361,7 +388,14 @@ async function readCmsList(args: {
 interface CatalogRead {
   products: unknown[] | null
   catalogState: 'ok' | 'unavailable'
-  productionDaysBySku: Record<string, number>
+  productionDays: ProductionDaysIndex
+}
+
+interface ProductionDaysIndex {
+  /** SKU -> tempo base valido dichiarato dal prodotto. */
+  bySku: Record<string, number>
+  /** SKU il cui prodotto dichiara un tempo base non valido (frazione, negativo, non finito). */
+  invalidSkus: Set<string>
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -373,21 +407,35 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
  * prodotto (`Products.productionDays`, condiviso dalle varianti), quindi si
  * propaga su ogni SKU di variante. Un valore non valido non viene inventato:
  * la riga resta senza base e il chiamante lo dichiara.
+ *
+ * Un campo ASSENTE (`null`/`undefined`, il default del CMS per un prodotto non
+ * su ordinazione) e' "non dichiarato" e vale 0 con l'assunzione scritta. Un
+ * numero dichiarato ma non intero e' invece un dato rotto: `addWorkingDays`
+ * solleva su giorni frazionari, e un'eccezione qui diventava un 500 sulla rotta
+ * pubblica. Questi SKU si annotano e il lettore risponde `unavailable`.
  */
-function buildProductionDaysIndex(products: unknown[]): Record<string, number> {
-  const index: Record<string, number> = {}
+function buildProductionDaysIndex(products: unknown[]): ProductionDaysIndex {
+  const bySku: Record<string, number> = {}
+  const invalidSkus = new Set<string>()
   for (const product of products) {
     if (!isPlainRecord(product)) continue
-    const days = product.productionDays
-    if (typeof days !== 'number' || !Number.isFinite(days) || days < 0) continue
     if (!Array.isArray(product.variants)) continue
+    const days = product.productionDays
+    const declared = typeof days === 'number'
+    const valid = declared && Number.isSafeInteger(days) && days >= 0
+
     for (const variant of product.variants) {
       if (!isPlainRecord(variant)) continue
       const sku = typeof variant.sku === 'string' ? variant.sku.trim() : ''
-      if (sku) index[sku] = days
+      if (!sku) continue
+      if (declared && !valid) {
+        invalidSkus.add(sku)
+        continue
+      }
+      if (valid) bySku[sku] = days as number
     }
   }
-  return index
+  return { bySku, invalidSkus }
 }
 
 async function readCatalog(
@@ -409,7 +457,7 @@ async function readCatalog(
     return {
       products: read.page.docs,
       catalogState: 'ok',
-      productionDaysBySku: buildProductionDaysIndex(read.page.docs),
+      productionDays: buildProductionDaysIndex(read.page.docs),
     }
   }
 
@@ -417,7 +465,7 @@ async function readCatalog(
   // finisce in `unknownPieces` e viene attribuito a ogni formato, quindi la
   // stima sale. E' prudente, ed e' l'unico ripiego ammesso dal contratto.
   console.warn('[production-queue] catalogo non leggibile, formato ignoto per ogni pezzo:', read.result.detail)
-  return { products: null, catalogState: 'unavailable', productionDaysBySku: {} }
+  return { products: null, catalogState: 'unavailable', productionDays: { bySku: {}, invalidSkus: new Set() } }
 }
 
 /**
@@ -435,11 +483,22 @@ export async function readProductionQueueEstimate(
       parsed.detail === 'too_many_skus' ? 'too_many_skus' : 'skus_invalid',
     )
   }
-  const { skus } = parsed
 
-  const parsedPieces = parseQueuePieces(args.pieces, skus.length)
+  // Gli SKU sono deduplicati da `parseQueueSkus`, i pezzi restano allineati alle
+  // righe: due righe dello stesso SKU (stesso `sku`, attributi diversi) sono un
+  // unico carico sullo stesso formato, quindi i pezzi si sommano PRIMA di
+  // confrontare le due liste. Senza questa somma un carrello legittimo arrivava
+  // qui come `pieces_invalid` e il checkout non congelava nessuna promessa.
+  const rawSkus = args.skus as string[]
+  const parsedPieces = parseQueuePieces(args.pieces, rawSkus.length)
   if (!parsedPieces.ok) return unavailable('invalid_payload', parsedPieces.detail)
-  const { pieces } = parsedPieces
+  const aggregated = sumPiecesBySku(rawSkus, parsedPieces.pieces)
+  for (const quantity of aggregated.pieces) {
+    if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > PRODUCTION_QUEUE_MAX_PIECES_PER_LINE) {
+      return unavailable('invalid_payload', 'pieces_invalid')
+    }
+  }
+  const { skus, pieces } = aggregated
 
   const deps = args.deps
   const now = deps?.now instanceof Date && !Number.isNaN(deps.now.getTime())
@@ -477,7 +536,7 @@ export async function readProductionQueueEstimate(
       orders: ordersRead.page.docs,
       products: catalog.products,
       catalogState: catalog.catalogState,
-      productionDaysBySku: catalog.productionDaysBySku,
+      productionDays: catalog.productionDays,
     }
     if (deps?.useCache !== false) cachedDay = snapshot
   }
@@ -494,12 +553,23 @@ export async function readProductionQueueEstimate(
 
   // Tempo base dal catalogo + giorni di coda della riga. Il catalogo non
   // leggibile lascia `productionDays: null`: la base non si inventa.
+  //
+  // Un tempo base DICHIARATO ma non intero e' un dato rotto, non un'assenza:
+  // `addWorkingDays` solleva su giorni frazionari e l'eccezione usciva dalla
+  // rotta pubblica come 500. Qui il lettore dichiara `unavailable`, coerente con
+  // il proprio contratto ("non solleva mai").
   const productionDaysAssumedZero: string[] = []
+  for (const line of estimate.requested) {
+    const baseSku = baseSkuOf(line.sku)
+    if (snapshot.productionDays.invalidSkus.has(baseSku) || snapshot.productionDays.invalidSkus.has(line.sku)) {
+      return unavailable('invalid_payload', 'production_days_invalid')
+    }
+  }
   const lines: ProductionEtaLine[] = estimate.requested.map((line) => {
     // Le righe pack registrano `<skuVariante>-pack-<id>`: la base sta sullo SKU
     // di variante.
-    const productionDays = snapshot.productionDaysBySku[baseSkuOf(line.sku)]
-      ?? snapshot.productionDaysBySku[line.sku]
+    const productionDays = snapshot.productionDays.bySku[baseSkuOf(line.sku)]
+      ?? snapshot.productionDays.bySku[line.sku]
       ?? null
     if (productionDays === null) productionDaysAssumedZero.push(line.sku)
     return {
@@ -515,6 +585,11 @@ export async function readProductionQueueEstimate(
   // Il carrello misto promette il massimo, mai la somma: chi aspetta il formato
   // piu' lento non aspetta due volte.
   const totalDays = lines.reduce((max, line) => Math.max(max, line.days), 0)
+  // Guardia di contratto: `addWorkingDays` solleva su un numero non valido. Se
+  // un giorno arrivasse qui rotto, la risposta e' `unavailable`, non un 500.
+  if (!Number.isSafeInteger(totalDays) || totalDays < 0) {
+    return unavailable('invalid_payload', 'total_days_invalid')
+  }
   const promisedProductionDate = addWorkingDays(estimate.dayKey, totalDays)
 
   return {
