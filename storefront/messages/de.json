@@ -627,5 +627,171 @@
     "refundedOrders": "Erstattete Bestellungen",
     "nextTier": "Nächste Provisionsstufe bei {threshold} anrechenbarem Umsatz: es fehlen {missing}.",
     "footer": "Private Seite, in Echtzeit aus dem Verkaufsregister aktualisiert. Die Zahlen enthalten keine noch nicht bezahlten Bestellungen."
+  },
+  "infinity": {
+    "meta": {
+      "title": "FOOLISH INFINITY — Modulares Set zum Tätowieren auf Übungshaut",
+      "description": "Du kannst anfangen, ohne zu wissen, wo dein Motiv endet. Beginne auf einer FOOLISH-Übungshaut."
+    },
+    "hero": {
+      "artLabel": "Von der Übungshaut zum Ogiva-Rahmen",
+      "posterAlt": "Eine einzelne rosafarbene FOOLISH-Übungshaut im Streiflicht",
+      "finalAlt": "Dieselbe Übungshaut im grafitfarbenen Ogiva-Rahmen",
+      "finalCaption": "Mit Ogiva-Rahmen",
+      "cue": "Scrolle weiter und sieh, wie es Form annimmt",
+      "skip": "Zu „Stell deine Leinwand zusammen“",
+      "title": "Du kannst anfangen, ohne zu wissen, wo dein Motiv endet.",
+      "body": "Beginne auf einer FOOLISH-Übungshaut. Braucht dein Motiv mehr Platz, steck eine weitere Übungshaut an und tätowiere weiter."
+    },
+    "matter": {
+      "title": "Die Übungshaut aus der Nähe.",
+      "body": "Das Silikon ist matt und fein strukturiert. Du siehst, wie sich die Übungshaut zwischen den Fingern biegt und nach dem Loslassen wieder glatt liegt.",
+      "videoLabel": "Eine Hand biegt und glättet die FOOLISH INFINITY Übungshaut",
+      "videoCaption": "Echte Aufnahme · 16 Sek. · ohne Ton",
+      "detail": "Dreh die Übungshaut um und sieh, wie die Teile ineinandergreifen",
+      "skinSize": "Eine Übungshaut misst 15 × 15 cm bei 6 mm Dicke. Das Maß enthält nicht die Steckränder.",
+      "jointAlt": "Zwei FOOLISH-Übungshäute vor dem Verbinden an den Rändern",
+      "jointCaption": "Die Übungshäute greifen an den Rändern ineinander."
+    },
+    "turn": {
+      "legend": "Vorder- und Rückseite",
+      "front": "Vorderseite",
+      "rear": "Rückseite",
+      "rearLogo": "Rückseite · Logo",
+      "frontIndex": "Vorderseite",
+      "rearIndex": "Rückseite",
+      "frontAlt": "Vorderseite der rosafarbenen synthetischen Übungshaut im Streiflicht, mit den Steckrändern an den Seiten",
+      "rearAlt": "Rückseite der Übungshaut mit eingeprägtem FOOLISH-Zeichen",
+      "buttonReady": "Zurück zu den Bildern",
+      "button3d": "In 3D drehen",
+      "statusStill": "Stehende Ansicht.",
+      "statusLoading": "Übungshaut wird in 3D geladen…",
+      "statusLost": "3D unterbrochen. Vorder- und Rückseite bleiben in den Bildern sichtbar.",
+      "statusHint": "Mit Vorderseite und Rückseite drehst du die Übungshaut.",
+      "statusUnavailable": "3D ist hier nicht verfügbar. Das Logo ist im Rückseitenbild sichtbar."
+    },
+    "gallery": {
+      "title": "Von der Leinwand an die Wand.",
+      "imageAlt": "Ansicht der Infinity-Galerie: Blackwork-Drache in einem schwarzen Rahmen",
+      "caption": "Infinity-Galerie · 3D-Ansicht",
+      "filmSummary": "Film ansehen · 41 Sek.",
+      "filmLabel": "Film der Infinity-Galerie",
+      "filmNote": "Das Video hat eine Tonspur. Es startet nicht automatisch.",
+      "filmNoscript": "Film der Infinity-Galerie öffnen"
+    },
+    "builder": {
+      "title": "Stell deine Leinwand zusammen.",
+      "intro": "Wähle die Anzahl der Übungshäute und die Ausführung für Rahmen und Grundplatten.",
+      "priceLink": "Alle Preise ansehen",
+      "legend": "Wähle Format und Ausführung",
+      "formatsLabel": "Format",
+      "finishLabel": "Ausführung von Rahmen und Grundplatten",
+      "kitComplete": "Komplettes Set",
+      "priceUnavailable": "Preis nicht verfügbar",
+      "caption": "Die Maße beziehen sich auf die Leinwand ohne Rahmen. Die Ausführung betrifft Rahmen und Grundplatten, nicht die Übungshaut. Auf der Rückseite folgen die Grundplatten der Rahmenausführung. Die Farben der Bilder sind Richtwerte: verbindlich sind die physischen Muster.",
+      "renderAlt": "{cells} mit Ogiva-Rahmen: {finish}",
+      "renderAltIndicative": "{cells} mit Ogiva-Rahmen: {finish}, Richtbild",
+      "canvasLabel": "3D-Modell. Mit den Pfeiltasten drehst du die Ansicht",
+      "unavailable": "Nicht verfügbar",
+      "lowStock": "Nur noch {count} Stück",
+      "lowStockNoQty": "Nur noch wenige Stück",
+      "available": "Verfügbar",
+      "addToCart": "In den Warenkorb",
+      "checkout": "Zur Kasse"
+    },
+    "prices": {
+      "title": "Preise für Sets und Ersatzteile",
+      "kits": "Komplette Sets",
+      "kitsNote": "Übungshäute mit Grundplatte und ein Ogiva-Rahmen für die ganze Leinwand.",
+      "kitsListLabel": "Preise der kompletten Sets",
+      "parts": "Übungshaut und Ersatzteile",
+      "partsNote": "Die Übungshaut wird mit ihrer Grundplatte verkauft. Die einzelne Grundplatte ist ein Ersatzteil. Die Befestigungen sind im Preis der Ogiva-Seite enthalten.",
+      "pending": "Noch nicht im Verkauf."
+    },
+    "parts": {
+      "selected": "Gewählte Ausführung: <strong>{finish}</strong> — gilt für Rahmen und Grundplatten. Die Übungshaut behält ihre Farbe.",
+      "listLabel": "Erhältliche Übungshäute und Ersatzteile",
+      "addToCart": "In den Warenkorb",
+      "unavailable": "Nicht verfügbar",
+      "checkout": "Zur Kasse"
+    },
+    "kit": {
+      "summary": "Was im Set enthalten ist",
+      "body": "Jede Übungshaut hat eine Grundplatte. Die Grundplatten werden miteinander verbunden, und ein einziger Rahmen umschließt die ganze Leinwand.",
+      "sixLabel": "6 Übungshäute · 3×2",
+      "sixDetail": "6 Übungshäute, 6 Grundplatten, 10 Seitenteile und 4 Ecken. Für die Montage: 20 Kassetten, 20 Stifte und 20 Schlüssel.",
+      "nineLabel": "9 Übungshäute · 3×3",
+      "nineDetail": "9 Übungshäute, 9 Grundplatten, 12 Seitenteile und 4 Ecken. Für die Montage: 24 Kassetten, 24 Stifte und 24 Schlüssel."
+    },
+    "assembly": {
+      "summary": "So wird der Ogiva-Rahmen montiert",
+      "step1Title": "Setz den Umfang zusammen.",
+      "step1Body": "Vier Seitenteile und vier Ecken ergeben das Format 1×1.",
+      "step2Title": "Leg die Übungshaut ein.",
+      "step2Body": "Befestige die Auflagekassetten mit den Stiften. Leg die Übungshaut ein, dann die Haltekassetten und ihre Stifte.",
+      "step3Title": "Schließ von hinten.",
+      "step3Body": "Schieb die Grundplatte von hinten ein und lass die Schlüssel in die Führungen gleiten.",
+      "caption": "Das Video zeigt, wie eine Übungshaut in den Rahmen montiert wird. Die Wandbefestigung ist nicht dargestellt.",
+      "explodedAlt": "Ogiva-Rahmen 1×1 in Explosionsdarstellung: Seitenteile, Ecken, Übungshaut, Kassetten, Stifte und Grundplatte",
+      "videoSummary": "Montage ansehen · 10 Sek.",
+      "videoLabel": "Technische Animation ohne Ton zur Montage des Ogiva-Rahmens 1×1",
+      "noscript": "Montagevideo öffnen"
+    },
+    "stage": {
+      "view3d": "In 3D ansehen",
+      "loading3d": "3D wird geladen…",
+      "backToImages": "Zurück zu den Bildern",
+      "top": "Von oben",
+      "orbit": "Dreiviertelansicht",
+      "rear": "Von hinten",
+      "statusStill": "Stehende Ansicht.",
+      "statusLoading": "Modell wird geladen…",
+      "statusDrag": "Zieh, um den Rahmen zu drehen.",
+      "statusLost": "3D unterbrochen. Die Produktansichten bleiben verfügbar.",
+      "statusUnavailable": "3D ist nicht verfügbar. Du kannst mit den Bildern weitermachen."
+    },
+    "formats": {
+      "single": "1 Übungshaut · 15 × 15 cm",
+      "long": "3 Übungshäute · 45 × 15 cm",
+      "square": "4 Übungshäute · 30 × 30 cm",
+      "wide": "6 Übungshäute · 45 × 30 cm",
+      "grid": "9 Übungshäute · 45 × 45 cm"
+    },
+    "finishes": {
+      "avorio": "Elfenbeinweiß",
+      "grafite": "Mattschwarz",
+      "legno": "Helles Holz"
+    },
+    "partItems": {
+      "skin": {
+        "label": "Übungshaut mit Grundplatte",
+        "detail": "Eine Übungshaut mit ihrer Grundplatte."
+      },
+      "base": {
+        "label": "Ersatz-Grundplatte",
+        "detail": "Für eine bereits genutzte Übungshaut."
+      },
+      "side": {
+        "label": "Ogiva-Seitenteil mit Befestigung",
+        "detail": "2 Kassetten, 2 Stifte und 2 Schlüssel enthalten."
+      },
+      "corner": {
+        "label": "Ogiva-Ecke",
+        "detail": "Zum Schließen des Rahmenumfangs."
+      }
+    },
+    "delivery": {
+      "promiseItaly": "{productionDays} Werktage Produktion + {transitDays} Werktage voraussichtlich für die Lieferung nach Italien. Das genaue Datum wird beim Bestellabschluss für dein Lieferziel berechnet.",
+      "promise": "{productionDays} Werktage Produktion. Die Lieferung wird beim Bestellabschluss für dein Lieferziel berechnet."
+    },
+    "footer": "FOOLISH INFINITY · Modulares Leinwand-Set",
+    "teaser": {
+      "kicker": "FOOLISH INFINITY",
+      "titleStart": "Starte mit einer Übungshaut.",
+      "titleEnd": "Lass dein Motiv weiterwachsen.",
+      "body": "Verbinde weitere Übungshäute und gib deinem Tattoo den Platz, den es braucht.",
+      "cta": "FOOLISH INFINITY entdecken",
+      "posterAlt": "Eine FOOLISH INFINITY Übungshaut mit Steckrändern"
+    }
   }
 }

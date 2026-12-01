@@ -201,12 +201,18 @@ export function infinityParts(product: Product, catalog: InfinityPartCatalog = I
 }
 
 /**
- * Frase dei tempi per l'Italia, composta dai numeri del prodotto e dallo stesso margine
- * che usa il checkout: nessun «4 giorni» di calendario e nessun transito contato due volte.
+ * Giorni della promessa di consegna per l'Italia, composti dai numeri del prodotto e dallo
+ * stesso margine che usa il checkout: nessun «4 giorni» di calendario e nessun transito
+ * contato due volte. La frase localizzata vive in `messages/<locale>.json` (`infinity.delivery`).
  * `null` = il prodotto non è su ordinazione con giorni di produzione validi: niente promessa.
  */
-export function infinityDeliveryPromise(product: Pick<Product, 'madeToOrder' | 'productionDays'>): string | null {
+export interface InfinityDeliveryDays {
+  productionDays: number
+  transitDays: number
+}
+
+export function infinityDeliveryDays(product: Pick<Product, 'madeToOrder' | 'productionDays'>): InfinityDeliveryDays | null {
   const productionDays = product.madeToOrder ? product.productionDays : undefined
   if (typeof productionDays !== 'number' || !Number.isSafeInteger(productionDays) || productionDays <= 0) return null
-  return `${productionDays} giorni lavorativi di produzione + ${TRANSIT_MARGIN_DAYS.IT_EU} giorni lavorativi stimati per la consegna in Italia. La data esatta si calcola al checkout in base alla destinazione.`
+  return { productionDays, transitDays: TRANSIT_MARGIN_DAYS.IT_EU }
 }

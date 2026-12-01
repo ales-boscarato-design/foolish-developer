@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { NextIntlClientProvider } from 'next-intl'
 import { infinityParts } from './infinity-kit'
 import { infinityPartsFixture } from './infinity-kit.fixture'
 import { InfinityParts } from '@/app/[locale]/infinity/InfinityParts'
+
+const messages = JSON.parse(readFileSync(new URL('../../messages/it.json', import.meta.url), 'utf8'))
+
+/** Il componente è client: le etichette arrivano da `infinity.*`, non da stringhe nel file. */
+const render = (product: typeof infinityPartsFixture) =>
+  renderToStaticMarkup(
+    <NextIntlClientProvider locale="it" messages={messages}>
+      <InfinityParts product={product} parts={infinityParts(product)} locale="it" />
+    </NextIntlClientProvider>,
+  )
 
 /**
  * La riga di listino non è una vetrina: ogni pezzo deve avere il suo pulsante d'acquisto,
@@ -11,7 +23,7 @@ import { InfinityParts } from '@/app/[locale]/infinity/InfinityParts'
  */
 test('pelle e ricambi hanno il percorso al carrello, con la finitura in chiaro', () => {
   const product = structuredClone(infinityPartsFixture)
-  const html = renderToStaticMarkup(<InfinityParts product={product} parts={infinityParts(product)} locale="it" />)
+  const html = render(product)
 
   for (const label of ['Pelle Infinity con base', 'Base di ricambio', 'Lato Ogiva con fissaggi', 'Angolo Ogiva']) {
     assert.match(html, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), label)
@@ -27,7 +39,7 @@ test('pelle e ricambi hanno il percorso al carrello, con la finitura in chiaro',
 test('un pezzo senza una delle tre finiture non compare nel listino', () => {
   const product = structuredClone(infinityPartsFixture)
   product.variants = product.variants.filter(variant => variant.sku !== 'INF-ANGOLO-OGIVA-LEG')
-  const html = renderToStaticMarkup(<InfinityParts product={product} parts={infinityParts(product)} locale="it" />)
+  const html = render(product)
   assert.doesNotMatch(html, /Angolo Ogiva/)
   assert.match(html, /Base di ricambio/)
 })

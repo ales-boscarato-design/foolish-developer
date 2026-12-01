@@ -1,10 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useTranslations } from 'next-intl'
 
 const src = '/infinity/ogiva-montaggio-1x1.mp4'
 const subscribe = () => () => {}
 export function AssemblyPlayer() {
+  const t = useTranslations('infinity.assembly')
   const ref = useRef<HTMLVideoElement>(null)
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false)
   useEffect(() => {
@@ -23,10 +25,10 @@ export function AssemblyPlayer() {
         if (event.currentTarget.open && !video.getAttribute('src')) video.src = src
         if (!event.currentTarget.open) video.pause()
       }}>
-        <summary>Guarda il montaggio · 10 s</summary>
-        <video ref={ref} controls playsInline preload="none" poster="/infinity/ogiva-esploso.webp" aria-label="Animazione tecnica senza audio del montaggio della cornice Ogiva 1×1" />
+        <summary>{t('videoSummary')}</summary>
+        <video ref={ref} controls playsInline preload="none" poster="/infinity/ogiva-esploso.webp" aria-label={t('videoLabel')} />
       </details>
-      <noscript><a href={src}>Apri il video di montaggio</a></noscript>
+      <noscript><a href={src}>{t('noscript')}</a></noscript>
     </>
   )
 }
