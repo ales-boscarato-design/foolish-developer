@@ -1,0 +1,2 @@
+# Bundled Three.js contains verbatim GLSL string literals.
+home-render.mjs -whitespace linguist-generated=true

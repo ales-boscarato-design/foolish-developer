@@ -16,6 +16,7 @@ import { TrustBadge } from '@/components/TrustBadge'
 import { homeFreeShippingBadge } from '@/lib/free-shipping-badge'
 import { listedHomepageReviews as filterListedHomepageReviews } from '@/lib/home-listed-reviews'
 import { SubscriptionBanner } from '@/components/SubscriptionBanner'
+import { InfinityHomeTeaser } from '@/components/InfinityHomeTeaser'
 
 const BASE = 'https://thefoolishbutcher.com'
 const LOCALES = ['it', 'en', 'fr', 'es', 'de'] as const
@@ -340,6 +341,8 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {locale === 'it' && process.env.FOOLISH_INFINITY_HOME !== '0' && <InfinityHomeTeaser />}
 
       {/* ════════════════════════════════════════════════
           MARQUEE cinetico
