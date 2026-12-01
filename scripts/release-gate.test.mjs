@@ -18,6 +18,7 @@ import {
   REORDER_ROUTE,
   REORDER_MODULE,
   CHECKOUT_SESSION_BUILDER,
+  UK_IMPORT_RULE_QUOTE_ROUTE,
   MONEY_METADATA_WRITER_ROUTES,
   CHECKOUT_SESSION_CREATOR_EXCLUSIONS,
   SUBSCRIPTION_METADATA_KEYS,
@@ -30,6 +31,7 @@ import {
   findCheckoutSessionCreators,
   compareMoneyMetadataWriters,
   compareImportModePlumbing,
+  compareUkImportRuleWriters,
   leafKeyPaths,
   scanForSecrets,
   scanWorkflowForDeploy,
@@ -336,6 +338,38 @@ test('(v-bis) la modalita` doganale del riordino e la guardia dei metadata sono 
     assert.ok(
       compareImportModePlumbing(mutatedReorder, mutatedMetadata).length > 0,
       `${label}: il controllo resta verde con la mutazione`,
+    )
+  }
+})
+
+// ---------------- regola fiscale UK su ogni porta verso il pagamento
+
+test('(v-ter) la regola fiscale UK e` pinnata su checkout, quota e riordino', () => {
+  const sources = {
+    checkout: read(CHECKOUT_ROUTE),
+    quote: read(UK_IMPORT_RULE_QUOTE_ROUTE),
+    reorder: read(REORDER_MODULE),
+  }
+  assert.deepEqual(compareUkImportRuleWriters(sources), [])
+
+  // Il difetto che questo controllo chiude non stava in un percorso sbagliato:
+  // stava in un percorso che mancava (il riordino). Ogni rimozione deve far rosso.
+  const cases = [
+    ['checkout', { ...sources, checkout: sources.checkout.replace('checkUkImportRule({', 'checkUkRuleLegacy({') }, 'checkout: non applica'],
+    ['rotta della quota', { ...sources, quote: sources.quote.replace('checkUkImportRule({', 'checkUkRuleLegacy({') }, 'rotta della quota: non applica'],
+    ['riordino', { ...sources, reorder: sources.reorder.replace('checkUkImportRule({', 'checkUkRuleLegacy({') }, 'riordino: non applica'],
+    [
+      'motivo dedicato',
+      { ...sources, reorder: sources.reorder.replace(/'uk_sotto_soglia_merce'/g, "'spedizione_da_quotare'") },
+      'riordino: manca il motivo dedicato',
+    ],
+  ]
+  for (const [label, mutated, expected] of cases) {
+    assert.notDeepEqual(mutated, sources, `${label}: la mutazione non ha cambiato il sorgente (pin non piu' allineato al codice)`)
+    const problems = compareUkImportRuleWriters(mutated)
+    assert.ok(
+      problems.some((problem) => problem.includes(expected)),
+      `${label}: il controllo resta verde (o tace il punto) con la mutazione — ${problems.join(' | ')}`,
     )
   }
 })

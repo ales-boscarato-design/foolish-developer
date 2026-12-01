@@ -32,7 +32,7 @@ import {
   type ExtraEuShippingOutcome,
   type ResolveExtraEuShippingArgs,
 } from '@/lib/landed-cost'
-import { parseImportMode } from '@/lib/import-mode'
+import { checkUkImportRule, parseImportMode, ukGbpPerEurRate } from '@/lib/import-mode'
 import {
   buildCarrierShippingMetadata,
   buildExtraEuShippingMetadata,
@@ -47,6 +47,10 @@ export type ReorderCode =
   | 'spedizione_da_quotare'
   /** L'ordine originale non dichiara una modalita' doganale riproponibile. */
   | 'modalita_doganale_mancante'
+  /** Regno Unito sotto £135 di merce: regola fiscale, non si vende online. */
+  | 'uk_sotto_soglia_merce'
+  /** Manca il cambio dichiarato per la soglia UK: senza tasso non si vende. */
+  | 'uk_rate_unavailable'
   | 'ordine_troppo_grande'
   | 'catalogo_non_disponibile'
   | 'dati_ordine_non_validi'
@@ -85,6 +89,10 @@ const REFUSAL_MESSAGES: Record<ReorderCode, string> = {
     'Per questa destinazione calcoliamo la spedizione con lo sdoganamento incluso: scrivici e la quotiamo prima del pagamento.',
   modalita_doganale_mancante:
     'Per questa destinazione dazi e IVA all\'importazione si possono pagare in due modi, e questo ordine non lo dichiara: rifai l\'ordine dal carrello scegliendo come pagarli.',
+  uk_sotto_soglia_merce:
+    'Per il Regno Unito sotto £135 di merce non possiamo completare l\'ordine online: scrivici e troviamo insieme la strada.',
+  uk_rate_unavailable:
+    'Per questa destinazione non riusciamo a calcolare la spedizione: scrivici e la quotiamo prima del pagamento.',
   ordine_troppo_grande:
     "Questo ordine ha troppe righe per il riordino automatico: conviene rifare l'ordine dal carrello.",
   catalogo_non_disponibile: 'Catalogo temporaneamente non disponibile. Riprova tra poco.',
@@ -98,6 +106,8 @@ const REFUSAL_STATUS: Record<ReorderCode, number> = {
   prezzo_cambiato: 409,
   spedizione_da_quotare: 409,
   modalita_doganale_mancante: 409,
+  uk_sotto_soglia_merce: 409,
+  uk_rate_unavailable: 503,
   ordine_troppo_grande: 409,
   catalogo_non_disponibile: 503,
   dati_ordine_non_validi: 409,
@@ -292,6 +302,20 @@ export async function planReorder(args: {
   let shippingCostCents: number
   let shippingMetadata: Record<string, string>
   if (getShippingZone(country) === 'EXTRA_EU') {
+    // Regno Unito sotto £135: la regola e' fiscale, non doganale, e non dipende
+    // dalla modalita'. Il riordino e' il SECONDO scrittore di pagamenti: se il
+    // blocco vivesse solo nel checkout e nella quota, un ordine GB sotto soglia
+    // creato prima di oggi verrebbe riproposto e incassato, aggirando la regola.
+    // Il confronto si fa in GBP con un cambio dichiarato: senza cambio non si
+    // vende (`uk_rate_unavailable`), mai un tasso a memoria.
+    const ukCheck = checkUkImportRule({
+      countryCode: country,
+      goodsCents,
+      gbpPerEur: ukGbpPerEurRate(),
+    })
+    if (ukCheck.status === 'refused') {
+      return refuse(ukCheck.code === 'uk_rate_unavailable' ? 'uk_rate_unavailable' : 'uk_sotto_soglia_merce')
+    }
     const resolveExtraEu = args.resolveExtraEuOutcome ?? resolveExtraEuShippingOutcome
     // La modalita' doganale VIENE DALL'ORDINE ORIGINALE: e' la scelta che il
     // cliente ha gia' fatto. Non si indovina e non si lascia che il percorso

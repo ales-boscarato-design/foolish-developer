@@ -1042,3 +1042,41 @@ test('checkout italiano senza provincia: ordine creato, provincia non scritta', 
     globalThis.fetch = originalFetch
   }
 })
+
+test('sessione extra-UE legacy con ordine gia` creato: si riconosce l ordine, non si respinge', async () => {
+  // Una sessione creata PRIMA del deploy ha `shipping_source` ma non
+  // `import_mode`, e quel metadata non comparira` mai. Se la guardia della
+  // modalita` precede il lookup, un replay o una riconciliazione di un ordine
+  // che esiste gia` riceve 503 senza nemmeno interrogare il CMS. La garanzia
+  // sull'ordine NUOVO resta: sotto, senza ordine esistente, la guardia scatta.
+  const originalFetch = globalThis.fetch
+  let postCount = 0
+  globalThis.fetch = async (_input, init) => {
+    if (init?.method === 'POST') {
+      postCount += 1
+      return jsonResponse({ id: 202, orderNumber: 'FOOLISH-LEGACY-MODE' }, 201)
+    }
+    return jsonResponse({ docs: [{ id: 202, orderNumber: 'FOOLISH-LEGACY-MODE' }] })
+  }
+
+  try {
+    const legacy = checkoutSession({
+      metadata: {
+        order_ref: 'FOOLISH-LEGACY-MODE',
+        customer_name: 'Order Test',
+        customer_country: 'CH',
+        shipping_source: 'live_quote',
+        items_json: JSON.stringify([
+          { sku: 'TEST-SKU', qty: 1, name: 'Test', variantLabel: 'A', price: 30 },
+        ]),
+      },
+    })
+
+    const result = await createOrderInCMS(legacy)
+    assert.equal(result.created, false)
+    assert.equal(result.orderRef, 'FOOLISH-LEGACY-MODE')
+    assert.equal(postCount, 0, 'un replay non deve riscrivere l ordine')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

@@ -344,16 +344,21 @@ export async function createOrderInCMS(session: Stripe.Checkout.Session): Promis
   // Un ordine extra-UE senza `import_mode` non si crea: la modalita' doganale
   // non si indovina (vedi `ImportModeMissingError`). La guardia sta QUI, non solo
   // nel webhook, cosi' vale anche per la riconciliazione dei pagamenti.
-  const importModeCheck = checkSessionImportMode(meta)
-  if (importModeCheck.status === 'missing' || importModeCheck.status === 'invalid') {
-    throw new ImportModeMissingError(session.id, importModeCheck.status)
-  }
-  const declaredImportMode = importModeCheck.status === 'ok' ? importModeCheck.mode : null
+  //
+  // Sta DOPO il lookup dell'ordine esistente: un replay o una riconciliazione di
+  // un ordine gia' creato deve essere riconosciuto, non respinto per un metadata
+  // che su quella sessione (creata prima del deploy) non potra' mai comparire.
+  // La garanzia resta: per un ordine NUOVO la guardia scatta prima di scrivere.
   const declaredOrderRef = getSessionOrderRef(session)
   const existing = await findExistingOrderForSession(session)
   if (existing) {
     return { orderRef: existing.orderNumber, created: false, orderId: existing.id }
   }
+  const importModeCheck = checkSessionImportMode(meta)
+  if (importModeCheck.status === 'missing' || importModeCheck.status === 'invalid') {
+    throw new ImportModeMissingError(session.id, importModeCheck.status)
+  }
+  const declaredImportMode = importModeCheck.status === 'ok' ? importModeCheck.mode : null
   if (!declaredOrderRef) {
     // Fail-closed: senza un riferimento leggibile non esiste un numero d'ordine
     // legittimo. Crearne uno dalla sessione significherebbe scrivere un documento

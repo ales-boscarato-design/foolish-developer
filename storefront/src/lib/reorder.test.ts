@@ -380,6 +380,124 @@ test('riordino extra-UE: se il servizio non espone piu\' la modalita\' scelta, n
   assert.equal(plan.code, 'modalita_doganale_mancante')
 })
 
+// --------------------------------------------- regola fiscale UK sul riordino
+
+/**
+ * Il riordino e' il secondo scrittore di pagamenti: la regola UK ≤ £135 deve
+ * valere anche qui, altrimenti un ordine GB creato prima del blocco si riordina
+ * e si incassa, aggirando la regola fiscale senza nessun segnale.
+ */
+function gbOrder(unitPrice: number, importMode: 'dap' | 'ddp' | null = 'ddp') {
+  return order({
+    customerCountry: 'GB',
+    ...(importMode === null ? {} : { importMode }),
+    shippingAddress: {
+      name: 'Mario Rossi',
+      address1: '10 Downing Street',
+      city: 'London',
+      postalCode: 'SW1A 1AA',
+      country: 'GB',
+    },
+    lineItems: [{ sku: 'SKU-1', name: 'Foglio', variantLabel: 'A4', quantity: 1, unitPrice }],
+  })
+}
+
+async function withUkRate<T>(rate: string | null, run: () => Promise<T>): Promise<T> {
+  const saved = process.env.UK_GBP_EUR_RATE
+  if (rate === null) delete process.env.UK_GBP_EUR_RATE
+  else process.env.UK_GBP_EUR_RATE = rate
+  try {
+    return await run()
+  } finally {
+    if (saved === undefined) delete process.env.UK_GBP_EUR_RATE
+    else process.env.UK_GBP_EUR_RATE = saved
+  }
+}
+
+test('riordino GB sotto £135 di merce: rifiuto dedicato, nessuna quota, nessuna sessione', async () => {
+  // 12,50 EUR * 0,8588 = 10,73 GBP, sotto la soglia di 135 GBP: e' lo stesso
+  // ordine con cui il checkout e la quota rifiutano.
+  let resolveCalls = 0
+  await withUkRate('0.8588', async () => {
+    const plan = await planReorder({
+      order: gbOrder(12.5),
+      sessionEmail: SESSION_EMAIL,
+      fetchProduct: catalogFetcher(withVariantPrice(12.5)),
+      resolveExtraEuOutcome: async () => {
+        resolveCalls += 1
+        return { status: 'ok', resolution: SHIPPING_RESOLUTION }
+      },
+    })
+    assert.equal(plan.status, 'refused')
+    if (plan.status !== 'refused') return
+    assert.equal(plan.code, 'uk_sotto_soglia_merce')
+    assert.equal(plan.httpStatus, 409)
+    // Non e' «destinazione da quotare»: e' una regola fiscale.
+    assert.notEqual(plan.code, 'spedizione_da_quotare')
+
+    let createCalls = 0
+    const response = await handleReorder({
+      orderId: 'ORD-1',
+      sessionEmail: SESSION_EMAIL,
+      findOrder: async () => gbOrder(12.5),
+      fetchProduct: catalogFetcher(withVariantPrice(12.5)),
+      resolveExtraEuOutcome: async () => ({ status: 'ok', resolution: SHIPPING_RESOLUTION }),
+      createCheckoutSession: async () => {
+        createCalls += 1
+        return { url: 'https://stripe.test/session' }
+      },
+    })
+    assert.equal(response.status, 409)
+    assert.equal(((await response.json()) as { error: string }).error, 'uk_sotto_soglia_merce')
+    assert.equal(createCalls, 0, 'una destinazione che non si vende non apre una sessione')
+  })
+  assert.equal(resolveCalls, 0, 'il rifiuto e` fiscale: non serve una quota doganale')
+})
+
+test('riordino GB sopra £135 di merce: si vende', async () => {
+  await withUkRate('0.8588', async () => {
+    const plan = await planReorder({
+      order: gbOrder(200),
+      sessionEmail: SESSION_EMAIL,
+      fetchProduct: catalogFetcher(withVariantPrice(200)),
+      resolveExtraEuOutcome: async () => ({ status: 'ok', resolution: SHIPPING_RESOLUTION }),
+    })
+    assert.equal(plan.status, 'ok')
+    if (plan.status !== 'ok') return
+    assert.equal(shippingUnitAmount(plan), 5_224)
+  })
+})
+
+test('riordino GB senza cambio dichiarato: non si vende (uk_rate_unavailable)', async () => {
+  await withUkRate(null, async () => {
+    let createCalls = 0
+    const plan = await planReorder({
+      order: gbOrder(200),
+      sessionEmail: SESSION_EMAIL,
+      fetchProduct: catalogFetcher(withVariantPrice(200)),
+      resolveExtraEuOutcome: async () => ({ status: 'ok', resolution: SHIPPING_RESOLUTION }),
+    })
+    assert.equal(plan.status, 'refused')
+    if (plan.status !== 'refused') return
+    assert.equal(plan.code, 'uk_rate_unavailable')
+    assert.equal(plan.httpStatus, 503)
+
+    const response = await handleReorder({
+      orderId: 'ORD-1',
+      sessionEmail: SESSION_EMAIL,
+      findOrder: async () => gbOrder(200),
+      fetchProduct: catalogFetcher(withVariantPrice(200)),
+      resolveExtraEuOutcome: async () => ({ status: 'ok', resolution: SHIPPING_RESOLUTION }),
+      createCheckoutSession: async () => {
+        createCalls += 1
+        return { url: 'https://stripe.test/session' }
+      },
+    })
+    assert.equal(response.status, 503)
+    assert.equal(createCalls, 0)
+  })
+})
+
 // ------------------------------------------------------- guardia preventivo BR
 
 test('destinazione in preventivo (BR): spedizione_da_quotare prima della spedizione, nessuna sessione', async () => {
