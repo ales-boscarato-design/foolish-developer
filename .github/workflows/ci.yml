@@ -145,6 +145,7 @@ jobs:
           npm run test:meta-capi --silent
           npm run test:meta-consent --silent
           npm run test:meta-purchase --silent
+          npm run test:chat --silent
       - name: Storefront — build
         working-directory: storefront
         run: npm run build
