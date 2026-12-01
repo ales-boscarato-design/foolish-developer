@@ -90,34 +90,33 @@ class FakeStore implements MagicLinkStore {
   }
 
   private tx(): MagicLinkTx {
-    const store = this
-    const inside = (windowMs: number, at: number) => at > store.clock - windowMs
+    const inside = (windowMs: number, at: number) => at > this.clock - windowMs
     const counted = (attempt: FakeAttempt) =>
       attempt.outcome === 'sent' || attempt.outcome === 'pending_created'
 
     return {
       lock: async () => {},
       countEmailSends: async (email, windowMinutes) =>
-        store.attempts.filter(
+        this.attempts.filter(
           (a) => a.email === email && counted(a) && inside(windowMinutes * 60_000, a.at),
         ).length,
       countIpRequests: async (ip) => {
-        const rows = store.attempts.filter((a) => a.ip === ip && inside(86_400_000, a.at))
+        const rows = this.attempts.filter((a) => a.ip === ip && inside(86_400_000, a.at))
         return {
           hour: rows.filter((a) => inside(3_600_000, a.at)).length,
           day: rows.length,
         }
       },
       countGlobalSends: async () => {
-        const rows = store.attempts.filter((a) => counted(a) && inside(86_400_000, a.at))
+        const rows = this.attempts.filter((a) => counted(a) && inside(86_400_000, a.at))
         return {
           hour: rows.filter((a) => inside(3_600_000, a.at)).length,
           day: rows.length,
         }
       },
-      getSubscriber: async (email) => store.subscribers.get(email) ?? null,
+      getSubscriber: async (email) => this.subscribers.get(email) ?? null,
       createInactiveSubscriber: async (email, locale) => {
-        if (store.subscribers.has(email)) return null
+        if (this.subscribers.has(email)) return null
         const row: MagicLinkSubscriberRow = {
           email,
           name: null,
@@ -125,11 +124,11 @@ class FakeStore implements MagicLinkStore {
           status: 'inactive',
           source: 'magic_link',
         }
-        store.subscribers.set(email, row)
+        this.subscribers.set(email, row)
         return row
       },
       recordAttempt: async (attempt) => {
-        store.attempts.push({ ...attempt, at: store.clock })
+        this.attempts.push({ ...attempt, at: this.clock })
       },
     }
   }
