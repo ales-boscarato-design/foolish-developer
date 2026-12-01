@@ -140,6 +140,7 @@ jobs:
           npm run test:account-home-wishlist --silent
           npm run test:product-detail --silent
           npm run test:promo-bar --silent
+          npm run test:nav --silent
       - name: Storefront — build
         working-directory: storefront
         run: npm run build
