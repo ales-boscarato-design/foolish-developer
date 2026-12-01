@@ -142,6 +142,9 @@ jobs:
           npm run test:product-detail --silent
           npm run test:promo-bar --silent
           npm run test:nav --silent
+          npm run test:meta-capi --silent
+          npm run test:meta-consent --silent
+          npm run test:meta-purchase --silent
       - name: Storefront — build
         working-directory: storefront
         run: npm run build

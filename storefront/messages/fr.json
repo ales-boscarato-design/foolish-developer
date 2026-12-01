@@ -299,7 +299,7 @@
   "privacy": {
     "meta": "Politique de confidentialité — The Foolish Butcher",
     "title": "Politique de confidentialité",
-    "lastUpdated": "Dernière mise à jour : mai 2025",
+    "lastUpdated": "Dernière mise à jour : décembre 2026",
     "dataController": "Responsable du traitement",
     "collectedData": "Données collectées",
     "collectedDataIntro": "Lors de l'achat, nous collectons :",
@@ -315,16 +315,17 @@
       "orderManagement": "Traitement et gestion des commandes",
       "shippingUpdates": "Communications sur l'état de l'expédition",
       "afterSales": "Assistance après-vente",
-      "taxCompliance": "Obligations fiscales et comptables"
+      "taxCompliance": "Obligations fiscales et comptables",
+      "marketing": "Mesure des campagnes publicitaires (pixel Meta), uniquement avec votre consentement"
     },
     "legalBasis": "Base légale",
-    "legalBasisText": "Le traitement est nécessaire à l'exécution du contrat de vente (art. 6.1.b RGPD) et au respect des obligations légales (art. 6.1.c RGPD).",
+    "legalBasisText": "Le traitement est nécessaire à l'exécution du contrat de vente (art. 6.1.b RGPD) et au respect des obligations légales (art. 6.1.c RGPD). La mesure des campagnes avec le pixel Meta repose uniquement sur votre consentement (art. 6.1.a RGPD) et peut être retirée à tout moment.",
     "retention": "Conservation",
     "retentionText": "Les données sont conservées le temps nécessaire au traitement de la commande et, pour les obligations fiscales, pendant 10 ans conformément à la législation italienne.",
     "dataSubjectRights": "Droits de la personne concernée",
     "dataSubjectRightsText": "En vertu du RGPD (art. 15–22), vous avez le droit d'accéder, de rectifier, d'effacer vos données, de vous opposer au traitement et de demander la portabilité. Écrivez à {email}.",
     "cookies": "Cookies",
-    "cookiesText": "Ce site n'utilise pas de cookies de profilage ou de suivi tiers. Seuls les cookies techniques nécessaires au fonctionnement du panier sont utilisés."
+    "cookiesText": "Ce site utilise des cookies techniques nécessaires au panier et à la session. Avec votre consentement, il utilise aussi le pixel Meta (Facebook et Instagram), qui nous indique quelles campagnes apportent des visites et des achats : sans consentement, le pixel n'est pas chargé et aucun événement n'est envoyé à Meta. Vous pouvez accepter, refuser ou changer d'avis à tout moment via le lien « Cookies » en pied de page. Le site n'utilise aucun autre cookie de profilage tiers."
   },
   "account": {
     "meta": "Vos commandes — The Foolish Butcher",
@@ -793,5 +794,13 @@
       "cta": "Découvrir FOOLISH INFINITY",
       "posterAlt": "Une peau FOOLISH INFINITY avec des bords à assembler"
     }
+  },
+  "consent": {
+    "title": "Cookies",
+    "body": "Nous utilisons des cookies techniques pour le panier et, uniquement avec votre consentement, le pixel Meta pour mesurer nos campagnes. Vous pouvez changer d'avis à tout moment.",
+    "acceptAll": "Tout accepter",
+    "essentialOnly": "Essentiels uniquement",
+    "learnMore": "Politique de confidentialité",
+    "settings": "Cookies"
   }
 }

@@ -18,12 +18,16 @@ const securityHeaders = [
     key: 'Content-Security-Policy',
     value: [
       "default-src 'self'",
-      `script-src 'self' 'unsafe-inline' https://js.stripe.com ${umamiUrl}`,
+      // `connect.facebook.net` serve il pixel Meta (fbevents.js) e parte SOLO
+      // dopo il consenso marketing: senza consenso il tag non viene emesso e
+      // questa voce resta inutilizzata. `www.facebook.com` riceve i beacon
+      // `/tr/` come immagine e come fetch.
+      `script-src 'self' 'unsafe-inline' https://js.stripe.com https://connect.facebook.net ${umamiUrl}`,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://*.stripe.com https://*.railway.app",
+      "img-src 'self' data: blob: https://*.stripe.com https://*.railway.app https://www.facebook.com https://connect.facebook.net",
       "font-src 'self'",
       "frame-src https://js.stripe.com https://hooks.stripe.com",
-      `connect-src 'self' https://api.stripe.com https://t.me ${umamiUrl}`,
+      `connect-src 'self' https://api.stripe.com https://t.me https://www.facebook.com https://connect.facebook.net ${umamiUrl}`,
     ].join('; '),
   },
 ]

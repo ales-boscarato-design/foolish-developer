@@ -24,6 +24,7 @@ import {
   resolveRenewalPaymentIntent,
   shouldRetrieveExpandedPayments,
 } from '@/lib/renewal-payment-intent'
+import { sendPurchaseForSession } from '@/lib/meta-purchase'
 import { readCheckoutItemsMetadata } from '@/lib/checkout-items-metadata'
 
 /**
@@ -461,6 +462,24 @@ export async function POST(req: NextRequest) {
       } catch (notifyError) {
         console.error(`[webhook] affiliate attribution alert FAILED ${persistedOrderRef}:`, notifyError)
       }
+    }
+
+    // Meta Conversions API — evento `Purchase` server-side, con lo stesso
+    // `event_id` che manda il pixel sulla pagina di ringraziamento.
+    // Best-effort come l'attribuzione affiliate: senza consenso marketing la
+    // funzione esce subito (`skipped: consent_denied`) e, se le credenziali non
+    // sono configurate, salta. Un guasto di Meta non deve mai far ritentare a
+    // Stripe un pagamento gia' incassato, quindi qui si logga e si prosegue.
+    try {
+      const metaResult = await sendPurchaseForSession({
+        session,
+        orderRef: persistedOrderRef,
+      })
+      const suffix = metaResult.reason ? ` (${metaResult.reason})` : ''
+      const error = metaResult.error ? ` ${metaResult.error}` : ''
+      console.log(`[webhook] meta capi purchase ${persistedOrderRef}: ${metaResult.status}${suffix}${error}`)
+    } catch (err) {
+      console.error(`[webhook] meta capi purchase FAILED ${persistedOrderRef}:`, err)
     }
 
     // Upsert cliente in Payload CMS customers

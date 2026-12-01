@@ -299,7 +299,7 @@
   "privacy": {
     "meta": "Privacy Policy — The Foolish Butcher",
     "title": "Privacy Policy",
-    "lastUpdated": "Last updated: May 2025",
+    "lastUpdated": "Last updated: December 2026",
     "dataController": "Data controller",
     "collectedData": "Collected data",
     "collectedDataIntro": "During purchase we collect:",
@@ -315,16 +315,17 @@
       "orderManagement": "Order processing and management",
       "shippingUpdates": "Shipping status communications",
       "afterSales": "After-sales support",
-      "taxCompliance": "Tax and accounting compliance"
+      "taxCompliance": "Tax and accounting compliance",
+      "marketing": "Measuring advertising campaigns (Meta pixel), only with your consent"
     },
     "legalBasis": "Legal basis",
-    "legalBasisText": "Processing is necessary for the execution of the sales contract (art. 6.1.b GDPR) and for compliance with legal obligations (art. 6.1.c GDPR).",
+    "legalBasisText": "Processing is necessary for the execution of the sales contract (art. 6.1.b GDPR) and for compliance with legal obligations (art. 6.1.c GDPR). Campaign measurement with the Meta pixel is based on your consent only (Art. 6(1)(a) GDPR) and can be withdrawn at any time.",
     "retention": "Retention",
     "retentionText": "Data is retained for the time necessary to process the order and, for tax obligations, for 10 years pursuant to Italian law.",
     "dataSubjectRights": "Data subject rights",
     "dataSubjectRightsText": "Under GDPR (arts. 15–22) you have the right to access, rectify, erase your data, object to processing and request portability. Write to {email}.",
     "cookies": "Cookies",
-    "cookiesText": "This site does not use profiling or third-party tracking cookies. Only technical cookies necessary for cart functionality are used."
+    "cookiesText": "This site uses technical cookies needed for the cart and the session to work. With your consent it also uses the Meta pixel (Facebook and Instagram), which tells us which campaigns bring visits and purchases: without consent the pixel is not loaded and no event is sent to Meta. You can accept, refuse or change your choice at any time from the “Cookies” link in the footer. The site uses no other third-party profiling cookies."
   },
   "account": {
     "meta": "Your orders — The Foolish Butcher",
@@ -793,5 +794,13 @@
       "cta": "Discover FOOLISH INFINITY",
       "posterAlt": "A FOOLISH INFINITY practice skin with interlocking edges"
     }
+  },
+  "consent": {
+    "title": "Cookies",
+    "body": "We use technical cookies for the cart and, only with your consent, the Meta pixel to measure our campaigns. You can change your mind at any time.",
+    "acceptAll": "Accept all",
+    "essentialOnly": "Essential only",
+    "learnMore": "Privacy policy",
+    "settings": "Cookies"
   }
 }

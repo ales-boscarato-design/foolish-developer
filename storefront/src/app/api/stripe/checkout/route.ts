@@ -119,6 +119,7 @@ export async function POST(req: NextRequest) {
     promoCode?: unknown
     quoteToken?: unknown
     deliveryEstimateDate?: unknown
+    metaConsent?: unknown
   }
   if (
     request.deliveryEstimateDate !== undefined &&
@@ -314,6 +315,21 @@ export async function POST(req: NextRequest) {
   // doganale di checkout e il collo quotato, cosi' la spedizione vera usa lo
   // stesso collo che ha prodotto il prezzo.
   const orderMetadata = { ...metadata, ...shippingMetadata }
+  // Consenso marketing: il browser lo dichiara, il server lo registra sulla
+  // sessione e il webhook lo rilegge prima di mandare la Conversions API. Il
+  // default e' NEGATO: una sessione senza il campo (tab aperto prima del
+  // deploy, client vecchio) non autorizza nessun evento.
+  // `_fbp`/`_fbc` sono gli identificatori del pixel: si registrano solo con
+  // consenso, perche' senza consenso non devono esistere nemmeno nel nostro
+  // database come traccia di tracciamento.
+  const marketingConsent = request.metaConsent === true
+  orderMetadata.meta_consent = marketingConsent ? 'granted' : 'denied'
+  if (marketingConsent) {
+    const fbp = req.cookies.get('_fbp')?.value
+    const fbc = req.cookies.get('_fbc')?.value
+    if (fbp) orderMetadata.meta_fbp = fbp.slice(0, 500)
+    if (fbc) orderMetadata.meta_fbc = fbc.slice(0, 500)
+  }
   // Il country del cliente e' gia' validato: la zona c'e' sempre. La si scrive
   // solo se esiste, invece di inventarne una per riempire la chiave.
   if (deliveryEstimate.zone) orderMetadata.delivery_estimate_zone = deliveryEstimate.zone

@@ -54,7 +54,10 @@
     "test:product-detail": "tsx --test src/components/ProductDetail.test.tsx",
     "test:promo-bar": "tsx --test src/lib/promo-bar.test.ts",
     "test:nav": "tsx --test src/lib/nav-links.test.ts",
-    "test:infinity-i18n": "tsx --test src/lib/infinity-i18n.test.ts"
+    "test:infinity-i18n": "tsx --test src/lib/infinity-i18n.test.ts",
+    "test:meta-capi": "tsx --test src/lib/meta-capi.test.ts",
+    "test:meta-consent": "tsx --test src/lib/meta-consent.test.ts src/lib/meta-pixel-client.test.ts",
+    "test:meta-purchase": "tsx --test src/lib/meta-purchase.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.4",
