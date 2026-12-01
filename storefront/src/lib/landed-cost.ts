@@ -31,6 +31,7 @@ import { getShippingZone } from './shipping'
 import {
   decideImportMode,
   parseQuoteModes,
+  purchasableModes,
   type ImportMode,
   type ImportModeQuote,
 } from './import-mode'
@@ -149,6 +150,14 @@ export interface ExtraEuShippingResolution {
    * i dazi non esiste.
    */
   mode: ImportMode
+  /**
+   * true quando il prezzo appartiene a una modalita' che qualcuno HA SCELTO:
+   * il cliente, oppure l'unica acquistabile, oppure il percorso storico a una
+   * sola opzione. false SOLO nell'anteprima di visualizzazione della rotta del
+   * carrello, dove la scelta non c'e' ancora: quel prezzo si mostra, non si
+   * incassa e non produce `import_mode` nei metadata.
+   */
+  modeChosen: boolean
   /** Le modalita' dichiarate dal servizio (contratto `modes`), o `null`. */
   modes: ImportModeQuote[] | null
   /** Collo quotato: serve alla pratica di spedizione, anche senza quota DDP. */
@@ -624,6 +633,14 @@ export interface ResolveExtraEuShippingArgs {
   quoteToken?: unknown
   /** Scelta del cliente (`dap` | `ddp`). Assente = nessuna scelta dichiarata. */
   importMode?: unknown
+  /**
+   * SOLO VISUALIZZAZIONE — la rotta che serve il prezzo al carrello. Con due
+   * modalita' acquistabili e nessuna scelta restituisce un'ANTEPRIMA
+   * (`modeChosen:false`) col prezzo della prima modalita', cosi' il carrello
+   * puo' mostrare le due opzioni. Il checkout non passa questo flag: li' senza
+   * scelta resta `import_mode_required` e non si incassa niente.
+   */
+  allowUnselectedModePreview?: boolean
   now?: Date
   fetchImpl?: typeof fetch
   quoteConfig?: { url: string; secret: string; enabled: boolean }
@@ -721,7 +738,36 @@ export async function resolveExtraEuShippingOutcome(
     if (decision.status === 'none_available') {
       return { status: 'import_mode_none_available', modes }
     }
-    if (decision.status === 'required') return { status: 'import_mode_required' }
+    if (decision.status === 'required') {
+      if (!args.allowUnselectedModePreview) return { status: 'import_mode_required' }
+      // ANTEPRIMA di sola visualizzazione: il carrello deve poter mostrare le
+      // due opzioni PRIMA che il cliente scelga, e la rotta della quota e' la
+      // sua unica sorgente. Il prezzo e' quello della prima modalita'
+      // acquistabile (DAP nell'ordine del contratto) e `modeChosen:false`
+      // impedisce che diventi un incasso o un `import_mode` sui metadata.
+      const preview = purchasableModes(modes)[0]!
+      const previewCents = preview.priceCents as number
+      return {
+        status: 'ok',
+        resolution: {
+          costCents: previewCents,
+          source: 'live_quote',
+          mode: preview.mode,
+          modeChosen: false,
+          modes,
+          basisCostCents: previewCents,
+          marginCents: 0,
+          minChargeCents: EXTRA_EU_MINIMUM_SHIPPING_CENTS,
+          minimumChargeApplied: false,
+          quote,
+          parcel: quote?.parcel ?? envelopeParcel,
+          verified: true,
+          quoteFailure,
+          profileCostCents: profileCost ?? 0,
+          tableCostCents: tableCost,
+        },
+      }
+    }
     if (decision.status === 'unknown') return { status: 'import_mode_unknown' }
     if (decision.status === 'unavailable') {
       return { status: 'import_mode_unavailable', requested: decision.requested }
@@ -748,6 +794,7 @@ export async function resolveExtraEuShippingOutcome(
         costCents,
         source: 'live_quote',
         mode: decision.mode,
+        modeChosen: true,
         modes,
         basisCostCents: modePriceCents,
         marginCents: 0,
@@ -820,6 +867,10 @@ export async function resolveExtraEuShippingOutcome(
       costCents,
       source,
       mode: 'ddp',
+      // Percorso a una sola opzione: il prezzo nasce da una base sdoganata e
+      // acquista DDP. Non e' una scelta del cliente fra due alternative, ma la
+      // modalita' che quel prezzo descrive — quindi e' una modalita' "scelta".
+      modeChosen: true,
       modes: null,
       basisCostCents,
       marginCents,
@@ -839,10 +890,14 @@ export async function resolveExtraEuShippingOutcome(
  * Compatibilita' per i chiamanti che vogliono solo «c'e' un prezzo oppure no»
  * (riordino, route della quota). Restituisce `null` per OGNI esito diverso da
  * `ok`: chi deve distinguere i motivi usa `resolveExtraEuShippingOutcome`.
+ *
+ * Un'ANTEPRIMA di sola visualizzazione non e' un prezzo incassabile, quindi il
+ * wrapper spegne `allowUnselectedModePreview`: un chiamante che chiede «c'e' un
+ * prezzo?» non deve ricevere il prezzo di una modalita' che nessuno ha scelto.
  */
 export async function resolveExtraEuShipping(
   args: ResolveExtraEuShippingArgs,
 ): Promise<ExtraEuShippingResolution | null> {
-  const outcome = await resolveExtraEuShippingOutcome(args)
+  const outcome = await resolveExtraEuShippingOutcome({ ...args, allowUnselectedModePreview: false })
   return outcome.status === 'ok' ? outcome.resolution : null
 }

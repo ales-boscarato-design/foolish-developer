@@ -65,6 +65,13 @@ export function buildCarrierShippingMetadata(): Record<string, string> {
 export function buildExtraEuShippingMetadata(
   resolution: ExtraEuShippingResolution,
 ): Record<string, string> {
+  // Un'ANTEPRIMA di sola visualizzazione non e' una scelta: scrivere
+  // `import_mode` su una sessione senza scelta creerebbe una pratica doganale
+  // che nessuno ha deciso (DDP su un ordine DAP = paghiamo i dazi al posto del
+  // cliente). Fail-closed: il metadata non si costruisce.
+  if (resolution.modeChosen !== true) {
+    throw new Error('import_mode senza scelta del cliente: metadata non costruito')
+  }
   const metadata: Record<string, string> = {
     shipping_source: resolution.source,
     shipping_basis_cents: String(resolution.basisCostCents),

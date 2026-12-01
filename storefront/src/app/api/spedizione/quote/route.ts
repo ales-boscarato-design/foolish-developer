@@ -174,6 +174,11 @@ export async function POST(req: NextRequest) {
       goodsCents: subtotalCents,
       destination: { zip: postalCode, city },
       items: items.map((item) => ({ sku: item.sku, quantity: item.quantity })),
+      // QUESTA rotta deve solo MOSTRARE: con due modalita' acquistabili e
+      // nessuna scelta restituisce l'anteprima (`modeChosen:false`) col prezzo
+      // della prima, cosi' il carrello mostra le due opzioni. Il checkout NON
+      // passa questo flag: li' senza scelta resta `import_mode_required`.
+      allowUnselectedModePreview: true,
     })
     if (outcome.status === 'import_mode_none_available') {
       return NextResponse.json(
@@ -234,14 +239,17 @@ export async function POST(req: NextRequest) {
     // Il costo e il margine restano sul server: al browser serve il PREZZO, non
     // da cosa e' composto il nostro margine.
     minimumChargeApplied: resolution.minimumChargeApplied,
-    // Le due modalita', con il prezzo di ciascuna. `reason` spiega perche' una
-    // modalita' non e' acquistabile, senza inventarne il prezzo.
+    // Le due modalita', con il prezzo di ciascuna, nella STESSA forma in cui il
+    // servizio le dichiara (`price_cents`): il browser le rilegge con
+    // `parseQuoteModes`, cioe' con lo stesso parser fail-closed del server. Una
+    // seconda forma (camelCase) farebbe scartare al client ogni blocco e la
+    // scelta DAP/DDP non comparirebbe mai.
     modes: modes === null
       ? null
       : modes.map((block) => ({
           mode: block.mode,
           available: block.available,
-          priceCents: block.priceCents,
+          price_cents: block.priceCents,
           carrier: block.carrier,
           reason: block.reason,
         })),

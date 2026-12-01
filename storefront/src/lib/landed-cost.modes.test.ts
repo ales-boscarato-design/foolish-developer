@@ -35,6 +35,7 @@ import {
   signQuoteToken,
   verifyQuoteToken,
 } from './landed-cost'
+import { buildExtraEuShippingMetadata } from './checkout-session'
 
 const FIXTURES = join(process.cwd(), 'src', 'lib', '__fixtures__', 'import-modes')
 
@@ -215,6 +216,54 @@ test('nessuna modalita\' quotabile: non si spedisce «come prima»', async () =>
 test('una modalita\' sconosciuta non diventa una modalita\' valida', async () => {
   const outcome = await resolveWith(fixture('ch-both'), { importMode: 'ddu' })
   assert.equal(outcome.status, 'import_mode_unknown')
+})
+
+// --------------------------------------------------------------------------
+// Anteprima di sola visualizzazione (rotta del carrello)
+// --------------------------------------------------------------------------
+
+test('anteprima: due modalita\' e nessuna scelta, il carrello riceve il prezzo della prima', async () => {
+  // La rotta della quota deve MOSTRARE le due opzioni prima che il cliente
+  // scelga: senza questo percorso il carrello non le vedrebbe mai (409).
+  const outcome = await resolveWith(fixture('ch-both'), { allowUnselectedModePreview: true })
+  assert.equal(outcome.status, 'ok')
+  if (outcome.status !== 'ok') return
+  assert.equal(outcome.resolution.mode, 'dap')
+  assert.equal(outcome.resolution.modeChosen, false)
+  assert.equal(outcome.resolution.costCents, 2102)
+  assert.deepEqual(purchasableModes(outcome.resolution.modes).map((block) => block.mode), ['dap', 'ddp'])
+})
+
+test('anteprima: il wrapper di compatibilita\' del checkout non la produce mai', async () => {
+  // `resolveExtraEuShipping` risponde a «c'e' un prezzo?»: un'anteprima non e'
+  // un prezzo da incassare, quindi resta `null` anche se il flag e' passato.
+  const resolution = await resolveExtraEuShipping({
+    countryCode: 'CH',
+    goodsCents: 9900,
+    items: [{ sku: 'TFC-SYNTH-1', quantity: 1 }],
+    quoteConfig: QUOTE_CONFIG,
+    fetchImpl: async () => jsonResponse(fixture('ch-both')),
+    allowUnselectedModePreview: true,
+  })
+  assert.equal(resolution, null)
+})
+
+test('un\'anteprima non produce i metadata dell\'ordine (mai una pratica senza scelta)', async () => {
+  const preview = await resolveWith(fixture('ch-both'), { allowUnselectedModePreview: true })
+  assert.equal(preview.status, 'ok')
+  if (preview.status !== 'ok') return
+  assert.throws(
+    () => buildExtraEuShippingMetadata(preview.resolution),
+    /scelta del cliente/,
+    'un\'anteprima non deve poter scrivere import_mode',
+  )
+
+  // Con una scelta vera, il metadata c'e' ed e' quello scelto.
+  const chosen = await resolveWith(fixture('ch-both'), { importMode: 'dap' })
+  assert.equal(chosen.status, 'ok')
+  if (chosen.status !== 'ok') return
+  assert.equal(chosen.resolution.modeChosen, true)
+  assert.equal(buildExtraEuShippingMetadata(chosen.resolution).import_mode, 'dap')
 })
 
 // --------------------------------------------------------------------------
