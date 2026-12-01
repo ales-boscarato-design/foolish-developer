@@ -21,6 +21,8 @@ import './editorial.css'
 export const dynamic = 'force-dynamic'
 const BASE = 'https://thefoolishbutcher.com'
 const LOCALES = ['it', 'en', 'fr', 'es', 'de'] as const
+/** Open Graph vuole lingua_TERRITORIO; il resto del sito passa il locale nudo. */
+const OG_LOCALES: Record<string, string> = { it: 'it_IT', en: 'en_US', fr: 'fr_FR', es: 'es_ES', de: 'de_DE' }
 
 /**
  * Ogni lingua ha la sua landing con canonical proprio e hreflang reciproci: il testo
@@ -38,8 +40,10 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       languages: { ...languages, 'x-default': `${BASE}/it/infinity` },
     },
     openGraph: {
+      type: 'website',
+      siteName: 'The Foolish Butcher',
       url: `${BASE}/${locale}/infinity`,
-      locale,
+      locale: OG_LOCALES[locale] ?? locale,
       title: t('title'),
       description: t('description'),
       images: [{ url: '/infinity/sala.webp', width: 980, height: 1009, alt: t('title') }],

@@ -121,6 +121,10 @@ test('SEO: canonical per lingua e cinque hreflang reciproci', () => {
 
 test('consegna: l’Italia è dichiarata solo nel testo italiano, le altre lingue rinviano al checkout', () => {
   const delivery = (locale: (typeof LOCALES)[number]) => messages[locale].infinity.delivery as Record<string, string>
+  // La pagina sceglie la frase dalla lingua, non solo dai messaggi: l'italiano usa la stima
+  // dichiarata per l'Italia, gli altri il testo neutro sul calcolo per destinazione.
+  const page = source('src/app/[locale]/infinity/page.tsx')
+  assert.match(page, /locale === 'it' \? 'delivery\.promiseItaly' : 'delivery\.promise'/)
   assert.match(delivery('it').promiseItaly, /consegna in Italia/)
   assert.match(delivery('it').promiseItaly, /\{productionDays\}.*\{transitDays\}/)
   for (const locale of LOCALES) {
