@@ -11,8 +11,10 @@ import { test } from 'node:test'
 
 import {
   META_PIXEL_SCRIPT_ID,
+  cancelMetaQueueFlush,
   clearMetaQueue,
   flushMetaQueue,
+  flushMetaQueueWhenReady,
   isMetaPixelReady,
   isValidPixelId,
   metaPixelInitScript,
@@ -68,10 +70,29 @@ function withFakeWindow<T>(body: () => T): T {
   try {
     return body()
   } finally {
+    cancelMetaQueueFlush()
     clearMetaQueue()
     setMetaTrackingEnabled(true)
     globalWithWindow.window = previous
   }
+}
+
+async function withFakeWindowAsync(body: () => Promise<void>): Promise<void> {
+  const previous = globalWithWindow.window
+  globalWithWindow.window = {}
+  setMetaTrackingEnabled(true)
+  try {
+    await body()
+  } finally {
+    cancelMetaQueueFlush()
+    clearMetaQueue()
+    setMetaTrackingEnabled(true)
+    globalWithWindow.window = previous
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 /**
@@ -115,3 +136,55 @@ test('spegnere l\'interruttore svuota la coda: niente resta in attesa di partire
     assert.equal(pendingMetaEvents(), 0)
   })
 })
+
+/**
+ * Il caso che la prima versione sbagliava: `onReady` di next/script con
+ * `dangerouslySetInnerHTML` scatta PRIMA che lo script inline sia inserito nel
+ * documento, quindi in quel momento `window.fbq` non esiste. Un flush singolo
+ * in `onReady` lascia la coda piena per sempre. Qui si riproduce quella
+ * sequenza: flush a pixel assente, pixel che diventa pronto dopo, coda che si
+ * svuota da sola senza nessun altro intervento.
+ */
+test('la coda si svuota da sola quando il pixel diventa pronto dopo onReady', async () => {
+  await withFakeWindowAsync(async () => {
+    const sent: unknown[][] = []
+
+    assert.equal(trackMetaEvent('Purchase', { value: 3 }, 'purchase_W'), true)
+    // Annulla il retry automatico per misurare quello esplicito sotto.
+    cancelMetaQueueFlush()
+    flushMetaQueueWhenReady({ attempts: 50, delayMs: 5 })
+    assert.equal(pendingMetaEvents(), 1, 'in onReady non c\'e\' ancora nulla da consegnare')
+
+    await sleep(12)
+    globalWithWindow.window!.fbq = (...args: unknown[]) => { sent.push(args) }
+    await sleep(80)
+
+    assert.equal(pendingMetaEvents(), 0, 'la coda deve svuotarsi da sola')
+    assert.equal(sent.length, 1)
+    assert.deepEqual(sent[0], ['track', 'Purchase', { value: 3 }, { eventID: 'purchase_W' }])
+  })
+})
+
+test('a interruttore spento il flush non consegna e non svuota la coda', () => {
+  withFakeWindow(() => {
+    assert.equal(trackMetaEvent('Purchase', { value: 9 }, 'purchase_Q'), true)
+    assert.equal(pendingMetaEvents(), 1)
+
+    const sent: unknown[][] = []
+    globalWithWindow.window!.fbq = (...args: unknown[]) => { sent.push(args) }
+    setMetaTrackingEnabled(false)
+    // La revoca ha gia' svuotato la coda: qui si verifica che un flush
+    // successivo non possa comunque inviare nulla.
+    assert.equal(pendingMetaEvents(), 0)
+    maybeQueueWithoutFlush()
+    assert.equal(pendingMetaEvents(), 1)
+    assert.equal(flushMetaQueue(), 0)
+    assert.equal(sent.length, 0)
+    assert.equal(pendingMetaEvents(), 1)
+  })
+})
+
+/** Accoda un evento senza innescare il retry automatico. */
+function maybeQueueWithoutFlush(): void {
+  globalWithWindow.window!.__foolishMetaQueue = [{ eventName: 'Purchase', eventId: 'purchase_R' }]
+}

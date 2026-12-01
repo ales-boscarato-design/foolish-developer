@@ -6,7 +6,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { CONSENT_CHANGED_EVENT, CONSENT_COOKIE_NAME, hasMarketingConsent, readCookieValue } from '@/lib/meta-consent'
 import {
   META_PIXEL_SCRIPT_ID,
-  flushMetaQueue,
+  flushMetaQueueWhenReady,
   metaPixelInitScript,
   setMetaTrackingEnabled,
 } from '@/lib/meta-pixel-client'
@@ -35,8 +35,10 @@ function noConsentYet(): string {
  * si puo' scaricare; senza questo interruttore la revoca fermerebbe il pixel
  * solo al reload successivo.
  *
- * `onReady` svuota la coda: la conferma d'ordine puo' girare prima che il pixel
- * sia pronto, e quell'evento non deve andare perso.
+ * `onReady` NON basta a svuotare la coda: con `dangerouslySetInnerHTML` next
+ * chiama `onReady` prima di inserire lo script nel documento, quindi dentro
+ * quel callback `window.fbq` non esiste ancora. Per questo si usa
+ * `flushMetaQueueWhenReady`, che riprova finche' il pixel compare.
  */
 export function MetaPixel({ pixelId }: { pixelId?: string | null }) {
   const consent = useSyncExternalStore(subscribeConsent, readConsentRaw, noConsentYet)
@@ -45,6 +47,7 @@ export function MetaPixel({ pixelId }: { pixelId?: string | null }) {
 
   useEffect(() => {
     setMetaTrackingEnabled(active)
+    if (active) flushMetaQueueWhenReady()
   }, [active])
 
   if (!active) return null
@@ -53,10 +56,7 @@ export function MetaPixel({ pixelId }: { pixelId?: string | null }) {
     <Script
       id={META_PIXEL_SCRIPT_ID}
       strategy="afterInteractive"
-      onReady={() => {
-        setMetaTrackingEnabled(true)
-        flushMetaQueue()
-      }}
+      onReady={() => flushMetaQueueWhenReady()}
       dangerouslySetInnerHTML={{ __html: script }}
     />
   )

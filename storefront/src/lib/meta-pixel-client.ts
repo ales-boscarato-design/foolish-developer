@@ -59,7 +59,10 @@ let trackingEnabled = true
 
 export function setMetaTrackingEnabled(enabled: boolean): void {
   trackingEnabled = enabled
-  if (!enabled) clearMetaQueue()
+  if (!enabled) {
+    cancelMetaQueueFlush()
+    clearMetaQueue()
+  }
 }
 
 export function isMetaTrackingEnabled(): boolean {
@@ -115,10 +118,12 @@ export function clearMetaQueue(): void {
 
 /**
  * Consegna la coda. Il componente la chiama quando lo script e' pronto.
- * Restituisce quanti eventi sono stati consegnati.
+ * Restituisce quanti eventi sono stati consegnati. A interruttore spento non
+ * consegna niente (e non svuota): revoca del consenso = nessun evento.
  */
 export function flushMetaQueue(): number {
   if (typeof window === 'undefined') return 0
+  if (!trackingEnabled) return 0
   const pending = window.__foolishMetaQueue ?? []
   if (pending.length === 0) return 0
   if (!isMetaPixelReady()) return 0
@@ -126,6 +131,55 @@ export function flushMetaQueue(): number {
   window.__foolishMetaQueue = []
   for (const event of pending) deliver(event)
   return pending.length
+}
+
+export interface FlushOptions {
+  /** Quanti tentativi (oltre al primo). */
+  attempts?: number
+  delayMs?: number
+}
+
+let flushTimer: ReturnType<typeof setTimeout> | null = null
+
+/**
+ * Svuota la coda appena il pixel e' pronto, riprovando per qualche secondo.
+ *
+ * Serve perche' `onReady` di `next/script` con `dangerouslySetInnerHTML` scatta
+ * PRIMA che lo script inline sia inserito nel documento (next 16: `afterLoad()`
+ * precede `appendChild`): dentro `onReady` `window.fbq` non esiste ancora.
+ * Un flush singolo in quel punto lascerebbe la coda piena per sempre, e
+ * l'evento sparirebbe al reload. Qui si riprova finche' `fbq` compare.
+ */
+export function flushMetaQueueWhenReady(options: FlushOptions = {}): void {
+  if (typeof window === 'undefined') return
+  const attempts = options.attempts ?? 20
+  const delayMs = options.delayMs ?? 250
+
+  const attempt = (remaining: number): void => {
+    flushMetaQueue()
+    if (pendingMetaEvents() === 0) return
+    if (remaining <= 0) {
+      // Il pixel non e' mai diventato pronto (bloccato, rete giu', script non
+      // eseguito): la meta' browser dell'evento e' persa, la Conversions API la
+      // copre. Meglio dirlo che lasciar credere che sia passato.
+      console.warn(`[meta-pixel] pixel non pronto: ${pendingMetaEvents()} evento/i non consegnato/i`)
+      return
+    }
+    if (flushTimer !== null) return
+    flushTimer = setTimeout(() => {
+      flushTimer = null
+      attempt(remaining - 1)
+    }, delayMs)
+  }
+
+  attempt(attempts)
+}
+
+/** Ferma i tentativi in corso (usato dai test e dalla revoca del consenso). */
+export function cancelMetaQueueFlush(): void {
+  if (flushTimer === null) return
+  clearTimeout(flushTimer)
+  flushTimer = null
 }
 
 /**
@@ -152,6 +206,8 @@ export function trackMetaEvent(
   }
 
   window.__foolishMetaQueue = [...(window.__foolishMetaQueue ?? []), event]
+  // Il pixel puo' arrivare dopo questo evento: si riprova finche' non c'e'.
+  flushMetaQueueWhenReady()
   return true
 }
 

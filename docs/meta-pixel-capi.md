@@ -49,7 +49,10 @@ usare cookie di profilazione. Con un pixel quella frase sarebbe falsa, quindi:
   verso `connect.facebook.net`.
 - Gli eventi della pagina (il `Purchase` della conferma d'ordine) possono arrivare prima
   che `fbevents.js` sia eseguito: vengono messi in coda e consegnati appena il pixel e'
-  pronto, invece di essere persi.
+  pronto, invece di essere persi. Attenzione al dettaglio che rende il caso reale:
+  `onReady` di `next/script` scatta **prima** che lo script inline sia inserito nel
+  documento, quindi `window.fbq` in quel momento non esiste — il flush riprova per
+  qualche secondo (`flushMetaQueueWhenReady`) invece di dichiarare la coda vuota.
 - Alla revoca del consenso gli eventi nostri si fermano subito (interruttore in
   `meta-pixel-client.ts`) e la coda viene svuotata. `fbevents.js`, una volta eseguito,
   resta in pagina: smette di essere caricato alla navigazione successiva. E' quello che
