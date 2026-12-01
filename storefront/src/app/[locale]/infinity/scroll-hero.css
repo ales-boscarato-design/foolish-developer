@@ -19,7 +19,7 @@
 .scroll-hero-copy { border-top:0; }
 .scroll-hero-copy h1 { font-size:clamp(3rem,5.5vw,6rem); letter-spacing:-.038em; line-height:.99; margin:0 0 .34em; text-wrap:balance; }
 .scroll-hero-copy p { max-width:38ch; color:var(--muted); }
-.scroll-hero-copy .infinity-signature { display:flex; align-items:center; gap:.65rem; margin:0 0 1.1rem; color:var(--text); font-size:.75rem; font-weight:550; letter-spacing:.24em; line-height:1; }
+.scroll-hero-copy .infinity-signature { display:flex; align-items:center; justify-content:center; gap:.65rem; margin:0 auto 1.1rem; color:var(--text); font-size:.75rem; font-weight:550; letter-spacing:.24em; line-height:1; }
 .infinity-signature svg { flex:none; width:1.75rem; height:.875rem; }
 .scroll-hero-copy .cta { margin-top:5px; }
 .scroll-hero:where(:not([data-motion=armed],[data-motion=ready])) { min-height:0; }
