@@ -166,6 +166,17 @@ test('privacy: la finalita\' di marketing e\' dichiarata in tutte le lingue, con
   }
 })
 
+test('privacy: i cookie realmente usati sono elencati in tutte le lingue', () => {
+  for (const locale of LOCALES) {
+    const text = String(at(readMessages(locale), 'privacy.cookiesText'))
+    // Un'informativa che non nomina i cookie che il sito imposta e' generica;
+    // questi tre sono quelli che il codice scrive davvero.
+    for (const cookie of ['foolish_consent', '_fbp', '_fbc']) {
+      assert.ok(text.includes(cookie), `${locale}: l'informativa non nomina il cookie ${cookie}`)
+    }
+  }
+})
+
 test('consent: le sei chiavi esistono in tutte e cinque le lingue, non vuote', () => {
   const keys = ['title', 'body', 'acceptAll', 'essentialOnly', 'learnMore', 'settings']
 

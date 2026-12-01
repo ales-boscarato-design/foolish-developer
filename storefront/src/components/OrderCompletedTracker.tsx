@@ -7,13 +7,20 @@ import {
   hasMarketingConsent,
   readCookieValue,
 } from '@/lib/meta-consent'
-import { purchaseEventId } from '@/lib/meta-events'
+import { buildBrowserPurchaseData, purchaseEventId } from '@/lib/meta-events'
 import { trackMetaEvent } from '@/lib/meta-pixel-client'
 
 interface OrderCompletedTrackerProps {
   orderRef: string | null
   total: number
   itemCount: number
+  /**
+   * Pezzi totali (somma delle quantita'). `num_items` deve coincidere con
+   * quello che manda la Conversions API: se il browser dicesse «2 righe» e il
+   * server «5 pezzi», lo stesso evento deduplicato avrebbe due contenuti
+   * diversi a seconda di chi arriva prima.
+   */
+  itemQuantity: number
 }
 
 /**
@@ -26,7 +33,7 @@ interface OrderCompletedTrackerProps {
  * sessione, `window.fbq` resta definito (fbevents.js e' gia' in pagina) ma gli
  * eventi non devono piu' partire.
  */
-export function OrderCompletedTracker({ orderRef, total, itemCount }: OrderCompletedTrackerProps) {
+export function OrderCompletedTracker({ orderRef, total, itemCount, itemQuantity }: OrderCompletedTrackerProps) {
   useEffect(() => {
     track('order_completed', {
       ...(orderRef ? { order_ref: orderRef } : {}),
@@ -40,12 +47,11 @@ export function OrderCompletedTracker({ orderRef, total, itemCount }: OrderCompl
 
     trackMetaEvent(
       'Purchase',
-      {
-        value: total,
-        currency: 'EUR',
-        order_id: orderRef,
-        num_items: itemCount,
-      },
+      buildBrowserPurchaseData({
+        totalEuros: total,
+        orderRef,
+        itemQuantity,
+      }),
       purchaseEventId(orderRef),
     )
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

@@ -325,7 +325,7 @@
     "dataSubjectRights": "Betroffenenrechte",
     "dataSubjectRightsText": "Gemäß DSGVO (Art. 15–22) haben Sie das Recht auf Auskunft, Berichtigung, Löschung Ihrer Daten, Widerspruch zur Verarbeitung und Datenübertragbarkeit. Schreiben Sie an {email}.",
     "cookies": "Cookies",
-    "cookiesText": "Diese Website verwendet technische Cookies, die für Warenkorb und Sitzung erforderlich sind. Mit Ihrer Einwilligung verwendet sie außerdem das Meta-Pixel (Facebook und Instagram), das uns zeigt, welche Kampagnen Besuche und Käufe bringen: Ohne Einwilligung wird das Pixel nicht geladen und es wird kein Ereignis an Meta gesendet. Sie können Ihre Wahl jederzeit über den Link „Cookies“ im Fußbereich ändern. Die Website verwendet keine weiteren Profiling-Cookies von Drittanbietern."
+    "cookiesText": "Diese Website verwendet technische Cookies, die für Warenkorb und Sitzung erforderlich sind. Mit Ihrer Einwilligung verwendet sie außerdem das Meta-Pixel (Facebook und Instagram), das uns zeigt, welche Kampagnen Besuche und Käufe bringen: Es sind die Cookies „_fbp“ und „_fbc“, die das Pixel setzt, und Ihre Wahl wird im Cookie „foolish_consent“ gespeichert. Ohne Einwilligung wird das Pixel nicht geladen und es wird kein Ereignis an Meta gesendet. Sie können Ihre Wahl jederzeit über den Link „Cookies“ im Fußbereich ändern: Ab diesem Moment senden wir keine Ereignisse mehr, und das Pixel lädt auf der nächsten Seite nicht mehr. Die Website verwendet keine weiteren Profiling-Cookies von Drittanbietern."
   },
   "account": {
     "meta": "Deine Bestellungen — The Foolish Butcher",

@@ -40,7 +40,7 @@ import {
   sha256Hex,
   type MetaCapiConfig,
 } from './meta-capi'
-import { purchaseEventId } from './meta-events'
+import { buildBrowserPurchaseData, purchaseEventId } from './meta-events'
 
 const CONFIG: MetaCapiConfig = {
   pixelId: '1197188622445284',
@@ -338,4 +338,41 @@ test('readMetaCapiConfig: legge i nomi documentati e ignora i valori vuoti', () 
 
 test('il timeout predefinito resta corto: il webhook non puo\' restare appeso a Meta', () => {
   assert.ok(META_DEFAULT_TIMEOUT_MS <= 5000)
+})
+
+/**
+ * I due lati dello stesso evento devono dire la stessa cosa: se `value` o
+ * `num_items` divergono, l'evento deduplicato cambia contenuto a seconda di chi
+ * arriva per primo (browser o server).
+ */
+test('browser e Conversions API descrivono lo stesso acquisto con gli stessi numeri', () => {
+  const orderRef = 'FOOLISH-dedup01'
+  const lines = [
+    { sku: 'SKU-A', quantity: 2, unitPriceEuros: 19.95 },
+    { sku: 'SKU-B', quantity: 3, unitPriceEuros: 3.3 },
+  ]
+  // 2 * 19.95 + 3 * 3.30 = 49.80, che e' anche amount_total in centesimi / 100.
+  const totalCents = 4980
+
+  const serverEvent = buildPurchaseEvent({
+    orderRef,
+    valueCents: totalCents,
+    currency: 'eur',
+    lines,
+    sourceUrl: 'https://thefoolishbutcher.com/it/grazie',
+    userData: {},
+  })
+
+  const browserData = buildBrowserPurchaseData({
+    totalEuros: totalCents / 100,
+    orderRef,
+    itemQuantity: lines.reduce((sum, line) => sum + line.quantity, 0),
+  })
+
+  assert.equal(serverEvent.event_id, purchaseEventId(orderRef))
+  assert.equal(serverEvent.custom_data?.value, browserData.value)
+  assert.equal(serverEvent.custom_data?.currency, browserData.currency)
+  assert.equal(serverEvent.custom_data?.order_id, browserData.order_id)
+  assert.equal(serverEvent.custom_data?.num_items, browserData.num_items)
+  assert.equal(browserData.num_items, 5, 'num_items sono i pezzi, non le righe')
 })

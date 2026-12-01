@@ -325,7 +325,7 @@
     "dataSubjectRights": "Diritti dell'interessato",
     "dataSubjectRightsText": "Ai sensi del GDPR (artt. 15–22) hai diritto di accedere, rettificare, cancellare i tuoi dati, opporti al trattamento e richiedere la portabilità. Scrivi a {email}.",
     "cookies": "Cookie",
-    "cookiesText": "Questo sito usa cookie tecnici necessari al funzionamento del carrello e della sessione. Con il tuo consenso usa anche il pixel di Meta (Facebook e Instagram), che ci dice quali campagne portano visite e acquisti: senza consenso il pixel non viene caricato e nessun evento viene inviato a Meta. Puoi accettare, rifiutare o cambiare scelta in qualsiasi momento dal link «Cookie» nel piè di pagina. Il sito non usa altri cookie di profilazione di terze parti."
+    "cookiesText": "Questo sito usa cookie tecnici necessari al funzionamento del carrello e della sessione. Con il tuo consenso usa anche il pixel di Meta (Facebook e Instagram), che ci dice quali campagne portano visite e acquisti: sono i cookie «_fbp» e «_fbc», impostati dal pixel, e la tua scelta è salvata nel cookie «foolish_consent». Senza consenso il pixel non viene caricato e nessun evento viene inviato a Meta. Puoi accettare, rifiutare o cambiare scelta in qualsiasi momento dal link «Cookie» nel piè di pagina: da quel momento non inviamo più eventi, e il pixel smette di caricarsi alla pagina successiva. Il sito non usa altri cookie di profilazione di terze parti."
   },
   "account": {
     "meta": "I tuoi ordini — The Foolish Butcher",

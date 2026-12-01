@@ -32,6 +32,10 @@ railway variable set META_CAPI_ACCESS_TOKEN --stdin -s Storefront -e production
 
 La variabile **non entra in vigore da sola**: serve un nuovo deploy del servizio.
 
+La versione della Graph API e' pinnata in `META_GRAPH_VERSION` (`src/lib/meta-capi.ts`):
+va alzata prima che Meta dismetta quella in uso, ed e' un cambio di una riga con i test
+che gia' coprono l'endpoint.
+
 ## Consenso: e' la condizione, non un dettaglio
 
 Prima di questo lavoro il sito non chiedeva nulla e la pagina privacy dichiarava di non
@@ -43,6 +47,13 @@ usare cookie di profilazione. Con un pixel quella frase sarebbe falsa, quindi:
   tutti", nessuna casella preselezionata, revocabile dal link «Cookie» nel footer.
 - Senza `marketing: true` **non viene emesso il tag del pixel** e nessuna richiesta parte
   verso `connect.facebook.net`.
+- Gli eventi della pagina (il `Purchase` della conferma d'ordine) possono arrivare prima
+  che `fbevents.js` sia eseguito: vengono messi in coda e consegnati appena il pixel e'
+  pronto, invece di essere persi.
+- Alla revoca del consenso gli eventi nostri si fermano subito (interruttore in
+  `meta-pixel-client.ts`) e la coda viene svuotata. `fbevents.js`, una volta eseguito,
+  resta in pagina: smette di essere caricato alla navigazione successiva. E' quello che
+  dice l'informativa, e il test verifica che la dica.
 - Il checkout allega il consenso alla sessione Stripe (`meta_consent: granted|denied`).
   Il webhook lo rilegge: senza `granted` la Conversions API esce con
   `skipped: consent_denied` **prima** di calcolare un hash o toccare la rete.

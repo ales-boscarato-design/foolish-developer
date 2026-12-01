@@ -325,7 +325,7 @@
     "dataSubjectRights": "Data subject rights",
     "dataSubjectRightsText": "Under GDPR (arts. 15–22) you have the right to access, rectify, erase your data, object to processing and request portability. Write to {email}.",
     "cookies": "Cookies",
-    "cookiesText": "This site uses technical cookies needed for the cart and the session to work. With your consent it also uses the Meta pixel (Facebook and Instagram), which tells us which campaigns bring visits and purchases: without consent the pixel is not loaded and no event is sent to Meta. You can accept, refuse or change your choice at any time from the “Cookies” link in the footer. The site uses no other third-party profiling cookies."
+    "cookiesText": "This site uses technical cookies needed for the cart and the session to work. With your consent it also uses the Meta pixel (Facebook and Instagram), which tells us which campaigns bring visits and purchases: these are the “_fbp” and “_fbc” cookies set by the pixel, and your choice is stored in the “foolish_consent” cookie. Without consent the pixel is not loaded and no event is sent to Meta. You can accept, refuse or change your choice at any time from the “Cookies” link in the footer: from that moment we stop sending events, and the pixel stops loading on the next page. The site uses no other third-party profiling cookies."
   },
   "account": {
     "meta": "Your orders — The Foolish Butcher",
