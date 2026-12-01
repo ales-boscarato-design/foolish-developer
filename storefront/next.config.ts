@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next'
 import createNextIntlPlugin from 'next-intl/plugin'
+import { INFINITY_LANDING_PATH, INFINITY_PRODUCT_SLUG, productCardHref } from './src/lib/infinity-route'
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts')
 const umamiUrl = process.env.NEXT_PUBLIC_UMAMI_URL ?? 'https://umami-production-1ebb.up.railway.app'
@@ -48,6 +49,16 @@ const nextConfig: NextConfig = {
     ],
   },
   async redirects() {
+    // Keep saved links and campaign query strings, but let the landing handle all purchases.
+    // Temporary while Infinity uses the configurator as its only sales page.
+    const infinityRedirects = [
+      { source: `/prodotto/${INFINITY_PRODUCT_SLUG}`, destination: INFINITY_LANDING_PATH, permanent: false },
+      ...LOCALES.map((locale) => ({
+        source: `/${locale}/prodotto/${INFINITY_PRODUCT_SLUG}`,
+        destination: productCardHref(INFINITY_PRODUCT_SLUG, locale),
+        permanent: false,
+      })),
+    ]
     // Il mondo SEBO non e' piu' un ingresso del sito: il laboratorio del Pellaio e' l'unico.
     // Un redirect esplicito per lingua (niente pattern generici), 301 come chiesto: con
     // `permanent: true` Next servirebbe 308, quindi lo status e' dichiarato.
@@ -121,7 +132,7 @@ const nextConfig: NextConfig = {
       },
     ])
 
-    return [...seboRedirects, ...frankRedirects, ...legacyRedirects, ...productCategoryRedirects]
+    return [...infinityRedirects, ...seboRedirects, ...frankRedirects, ...legacyRedirects, ...productCategoryRedirects]
   },
   async headers() {
     return [
