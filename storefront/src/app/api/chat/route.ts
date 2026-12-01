@@ -17,10 +17,12 @@ import {
   chatStringsFor,
   languageDirective,
   type ChatLocale,
+  type ChatStrings,
 } from '@/lib/chat-i18n'
 import {
   allowedNumbersFor,
   buildEscalationPayload,
+  buildMailtoHref,
   createRateLimiter,
   detectEscalationReason,
   escalationIntentFor,
@@ -30,6 +32,8 @@ import {
   signEscalation,
   type ChatTurn,
   type EscalationIntent,
+  type EscalationReason,
+  type ParsedChatRequest,
 } from '@/lib/chat-policy'
 import { buildSupportKb, renderKbContext, type SupportKb } from '@/lib/support-kb'
 
@@ -204,6 +208,7 @@ async function deliverEscalation(input: {
   sessionId: string
   intent: EscalationIntent
   transcript: ChatTurn[]
+  contact: { email: string | null; name: string | null }
 }): Promise<boolean> {
   // Sul servizio Storefront la variabile che esiste oggi e' NANOBOT_WEBHOOK_SECRET:
   // la chiave del receiver si legge da li', con il nome nuovo come prima scelta.
@@ -231,6 +236,48 @@ async function deliverEscalation(input: {
   } catch {
     return false
   }
+}
+
+type ParsedOk = Extract<ParsedChatRequest, { ok: true }>
+
+/**
+ * L'unico punto in cui un caso si apre: senza email risponde `needs_contact`
+ * (nessun POST, nessuna chiamata al provider); con l'email apre il caso e, se
+ * il receiver non risponde, aggiunge il ripiego `mailto`.
+ */
+async function openCase(input: {
+  parsed: ParsedOk
+  transcript: ChatTurn[]
+  intent: EscalationIntent
+  reason: EscalationReason | null
+  strings: ChatStrings
+}): Promise<Response> {
+  const { parsed, transcript, intent, reason, strings } = input
+
+  if (parsed.contactEmail === null) {
+    return sseResponse([{ type: 'needs_contact', intent, text: strings.needsContact }])
+  }
+
+  const delivered = await deliverEscalation({
+    locale: parsed.locale,
+    sessionId: parsed.sessionId,
+    intent,
+    transcript,
+    contact: { email: parsed.contactEmail, name: parsed.contactName },
+  })
+
+  const text = reason === 'customs'
+    ? strings.customsEscalation
+    : delivered
+      ? strings.escalationDelivered
+      : strings.escalation
+  const event: Record<string, unknown> = { type: 'escalation', intent, delivered, text }
+  if (!delivered) {
+    const { href, truncated } = buildMailtoHref({ intent, locale: parsed.locale, transcript })
+    event.mailto = href
+    event.mailtoTruncated = truncated
+  }
+  return sseResponse([event])
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -274,20 +321,10 @@ export async function POST(request: Request): Promise<Response> {
   ]
 
   const reason = detectEscalationReason(parsed.message)
-  if (reason) {
-    const intent = escalationIntentFor(reason)
-    const delivered = await deliverEscalation({
-      locale: parsed.locale,
-      sessionId: parsed.sessionId,
-      intent,
-      transcript,
-    })
-    const text = reason === 'customs'
-      ? strings.customsEscalation
-      : delivered
-        ? strings.escalationDelivered
-        : strings.escalation
-    return sseResponse([{ type: 'escalation', intent, delivered, text }])
+  const intent = reason ? escalationIntentFor(reason) : 'other'
+  const wantsCase = reason !== null || parsed.escalate === true
+  if (wantsCase) {
+    return openCase({ parsed, transcript, intent, reason, strings })
   }
 
   const kb = await getSupportKb()
@@ -309,18 +346,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const guard = guardReply(result.text, allowed)
   if (!guard.ok) {
-    const delivered = await deliverEscalation({
-      locale: parsed.locale,
-      sessionId: parsed.sessionId,
-      intent: 'other',
-      transcript,
-    })
-    return sseResponse([{
-      type: 'escalation',
-      intent: 'other',
-      delivered,
-      text: delivered ? strings.escalationDelivered : strings.escalation,
-    }])
+    return openCase({ parsed, transcript, intent: 'other', reason: null, strings })
   }
 
   const text = finalizeReply(result.text, CHAT_SIGNATURE)

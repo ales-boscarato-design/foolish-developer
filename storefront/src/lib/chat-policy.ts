@@ -11,9 +11,10 @@
  */
 
 import { createHmac } from 'node:crypto'
-import { CHAT_LOCALES, type ChatLocale } from './chat-i18n'
+import { CHAT_LOCALES, SUPPORT_EMAIL, type ChatLocale } from './chat-i18n'
 
 export const MAX_MESSAGE_CHARS = 1500
+export const MAX_EMAIL_CHARS = 254
 export const MAX_TURNS = 8
 export const RATE_LIMIT_MAX = 20
 export const RATE_LIMIT_WINDOW_MS = 600000
@@ -33,7 +34,16 @@ export interface ChatTurn {
 }
 
 export type ParsedChatRequest =
-  | { ok: true; sessionId: string; locale: ChatLocale; message: string; history: ChatTurn[] }
+  | {
+      ok: true
+      sessionId: string
+      locale: ChatLocale
+      message: string
+      history: ChatTurn[]
+      contactEmail: string | null
+      contactName: string | null
+      escalate: boolean
+    }
   | { ok: false; reason: 'invalid_body' | 'invalid_session' | 'empty_message'
       | 'message_too_long' | 'too_many_turns' }
 
@@ -188,6 +198,26 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null
 }
 
+/**
+ * L'email di recapito, normalizzata con trim. Non e' una validazione RFC: e'
+ * il minimo che evita di mandare al receiver una stringa che non puo' ricevere
+ * una risposta. Maiuscole e minuscole restano come le ha scritte il cliente.
+ */
+export function normalizeContactEmail(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const email = value.trim()
+  if (email.length === 0 || email.length > MAX_EMAIL_CHARS) return null
+  // Nessuno spazio (inclusi tab e newline) e nessun carattere di controllo.
+  if (/\s/.test(email) || /[\u0000-\u001f\u007f-\u009f]/.test(email)) return null
+  if (/[,;<>]/.test(email)) return null
+  const parts = email.split('@')
+  if (parts.length !== 2) return null
+  const [local, domain] = parts
+  if (local === '' || domain === '') return null
+  if (!domain.includes('.')) return null
+  return email
+}
+
 export function parseChatRequest(body: unknown): ParsedChatRequest {
   if (!isPlainObject(body)) return { ok: false, reason: 'invalid_body' }
 
@@ -214,6 +244,23 @@ export function parseChatRequest(body: unknown): ParsedChatRequest {
   }
   if (history.length + 1 > MAX_TURNS) return { ok: false, reason: 'too_many_turns' }
 
+  let contactEmail: string | null = null
+  let contactName: string | null = null
+  if (body.contact !== undefined && body.contact !== null) {
+    if (!isPlainObject(body.contact)) return { ok: false, reason: 'invalid_body' }
+    if (body.contact.email !== undefined && body.contact.email !== null) {
+      if (typeof body.contact.email !== 'string') return { ok: false, reason: 'invalid_body' }
+      // Un'email non valida non e' un corpo invalido: la rotta risponde
+      // needs_contact e chiede al cliente di correggerla.
+      contactEmail = normalizeContactEmail(body.contact.email)
+    }
+    if (body.contact.name !== undefined && body.contact.name !== null) {
+      if (typeof body.contact.name !== 'string') return { ok: false, reason: 'invalid_body' }
+      const name = body.contact.name.trim().slice(0, 120)
+      contactName = name === '' ? null : name
+    }
+  }
+
   let locale: ChatLocale | null = null
   if (typeof body.locale === 'string') {
     const base = body.locale.toLowerCase().split('-')[0]
@@ -226,6 +273,9 @@ export function parseChatRequest(body: unknown): ParsedChatRequest {
     locale: locale ?? detectLocale(message),
     message,
     history,
+    contactEmail,
+    contactName,
+    escalate: body.escalate === true,
   }
 }
 
@@ -431,21 +481,28 @@ export function finalizeReply(text: string, signature: string): string {
 
 // ── Escalation: payload e firma ──────────────────────────────────────────────
 
+export interface EscalationContact {
+  email: string | null
+  name: string | null
+}
+
 export function buildEscalationPayload(input: {
   locale: ChatLocale
   sessionId: string
   intent: EscalationIntent
   transcript: ChatTurn[]
   at?: string
+  contact?: EscalationContact
 }): Record<string, unknown> {
   const at = input.at ?? new Date().toISOString()
+  const contact = input.contact ?? { email: null, name: null }
   return {
     channel: 'web',
     at,
     locale: input.locale,
     session_id: input.sessionId,
     intent: input.intent,
-    contact: { email: null, name: null },
+    contact: { email: contact.email, name: contact.name },
     transcript: input.transcript.map((turn) => ({
       role: turn.role,
       text: turn.text,
@@ -459,4 +516,74 @@ export function signEscalation(body: string, secret: string, timestamp: number):
   return createHmac('sha256', secret)
     .update(`${timestamp}.${body}`)
     .digest('hex')
+}
+
+// ── Ripiego mailto ───────────────────────────────────────────────────────────
+
+const MAILTO_MAX_LENGTH = 2000
+const MAILTO_BODY_CUT = 1200
+const MAILTO_RECENT_TURNS = 6
+const MAILTO_TRUNCATED_MARKER = '[... transcript troncato]'
+
+function mailtoSubject(intent: EscalationIntent, locale: ChatLocale): string {
+  return `[chat sito] ${intent} - ${locale}`
+}
+
+function mailtoBody(transcript: ChatTurn[], at: string): string {
+  const time = at.slice(11, 16)
+  return transcript
+    .map((turn) => `[${time}] ${turn.role === 'customer' ? 'cliente' : 'assistente'}: ${turn.text}`)
+    .join('\n')
+}
+
+function mailtoHref(subject: string, body: string): string {
+  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
+/**
+ * Il ripiego quando il receiver non risponde: un `mailto:` gia' compilato, con
+ * il transcript in testo semplice (niente HTML, niente escape). Se il link
+ * supera il limite del client di posta, restano le ultime battute; se ancora
+ * non basta, il corpo viene tagliato e chiuso dal marker di troncamento.
+ */
+export function buildMailtoHref(input: {
+  intent: EscalationIntent
+  locale: ChatLocale
+  transcript: ChatTurn[]
+  at?: string
+  maxLength?: number
+}): { href: string; truncated: boolean } {
+  const at = input.at ?? new Date().toISOString()
+  const maxLength = input.maxLength ?? MAILTO_MAX_LENGTH
+  const subject = mailtoSubject(input.intent, input.locale)
+
+  const fullBody = mailtoBody(input.transcript, at)
+  const fullHref = mailtoHref(subject, fullBody)
+  if (fullHref.length <= maxLength) return { href: fullHref, truncated: false }
+
+  const recentBody = mailtoBody(input.transcript.slice(-MAILTO_RECENT_TURNS), at)
+  const recentHref = mailtoHref(subject, recentBody)
+  if (recentHref.length <= maxLength) return { href: recentHref, truncated: true }
+
+  // Taglio a 1200 caratteri e riaccodo il marker; poi, se l'encoding ha gonfiato
+  // comunque il link, restringo il corpo fino a entrare nel limite.
+  const suffix = `\n${MAILTO_TRUNCATED_MARKER}`
+  const cut = recentBody.slice(0, MAILTO_BODY_CUT)
+  const cutHref = mailtoHref(subject, `${cut}${suffix}`)
+  if (cutHref.length <= maxLength) return { href: cutHref, truncated: true }
+
+  let low = 0
+  let high = Math.min(cut.length, MAILTO_BODY_CUT)
+  let bestBody = suffix
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2)
+    const candidate = `${cut.slice(0, middle)}${suffix}`
+    if (mailtoHref(subject, candidate).length <= maxLength) {
+      bestBody = candidate
+      low = middle + 1
+    } else {
+      high = middle - 1
+    }
+  }
+  return { href: mailtoHref(subject, bestBody), truncated: true }
 }

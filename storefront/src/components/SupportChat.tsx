@@ -14,10 +14,13 @@
  */
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { chatStringsFor } from '@/lib/chat-i18n'
+import { chatStringsFor, SUPPORT_TELEGRAM } from '@/lib/chat-i18n'
 
 const SESSION_STORAGE_KEY = 'foolish_chat_session'
 const MAX_TURNS = 8
+// Stessa regola di `normalizeContactEmail` in chat-policy.ts. Non si importa da
+// li': quel modulo importa `node:crypto` e non deve finire nel bundle browser.
+const MAX_EMAIL_CHARS = 254
 
 interface UiMessage {
   role: 'customer' | 'assistant'
@@ -28,6 +31,29 @@ interface ChatEvent {
   type?: unknown
   text?: unknown
   reason?: unknown
+  intent?: unknown
+  delivered?: unknown
+  mailto?: unknown
+  mailtoTruncated?: unknown
+}
+
+interface PendingEscalation {
+  message: string
+  history: UiMessage[]
+  intent: string
+  text: string
+}
+
+function validContactEmail(value: string): string | null {
+  const email = value.trim()
+  if (email.length === 0 || email.length > MAX_EMAIL_CHARS) return null
+  if (/\s/.test(email) || /[\u0000-\u001f\u007f-\u009f]/.test(email)) return null
+  if (/[,;<>]/.test(email)) return null
+  const parts = email.split('@')
+  if (parts.length !== 2) return null
+  const [local, domain] = parts
+  if (local === '' || domain === '' || !domain.includes('.')) return null
+  return email
 }
 
 function newSessionId(): string {
@@ -101,6 +127,11 @@ export function SupportChat({ locale }: { locale: string }) {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [sessionId, setSessionId] = useState<string>(readSessionId)
+  const [pending, setPending] = useState<PendingEscalation | null>(null)
+  const [email, setEmail] = useState('')
+  const [emailError, setEmailError] = useState<string | null>(null)
+  const [mailto, setMailto] = useState<string | null>(null)
+  const [mailtoTruncated, setMailtoTruncated] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
 
   useEffect(() => {
@@ -128,23 +159,66 @@ export function SupportChat({ locale }: { locale: string }) {
   const resetConversation = () => {
     setMessages([])
     setInput('')
+    setPending(null)
+    setEmail('')
+    setEmailError(null)
+    setMailto(null)
+    setMailtoTruncated(false)
     const created = newSessionId()
     setSessionId(created)
     persistSessionId(created)
     inputRef.current?.focus()
   }
 
+  const handleChatEvent = (
+    chatEvent: ChatEvent,
+    assistantText: { value: string },
+    finishAssistant: (text: string) => void,
+  ) => {
+    if (chatEvent.type === 'delta' && typeof chatEvent.text === 'string') {
+      assistantText.value += chatEvent.text
+      return
+    }
+    if (chatEvent.type === 'escalation' && typeof chatEvent.text === 'string') {
+      finishAssistant(chatEvent.text)
+      if (typeof chatEvent.mailto === 'string') {
+        setMailto(chatEvent.mailto)
+        setMailtoTruncated(chatEvent.mailtoTruncated === true)
+      } else {
+        setMailto(null)
+        setMailtoTruncated(false)
+      }
+      setPending(null)
+      return
+    }
+    if (chatEvent.type === 'limit') {
+      const fallback = chatEvent.reason === 'message_too_long'
+        ? strings.tooLong
+        : chatEvent.reason === 'too_many_turns'
+          ? strings.turnsExceeded
+          : strings.rateLimited
+      finishAssistant(typeof chatEvent.text === 'string' ? chatEvent.text : fallback)
+    }
+  }
+
   const send = async (event: FormEvent) => {
     event.preventDefault()
     const message = input.trim()
-    if (message === '' || busy || atTurnLimit) return
+    if (message === '' || busy || atTurnLimit || pending !== null) return
 
+    // La history va presa PRIMA di appendere il messaggio: al secondo invio il
+    // turno del cliente non deve comparire due volte.
     const history = messages.slice(-MAX_TURNS)
     setInput('')
     setBusy(true)
+    setPending(null)
+    setEmail('')
+    setEmailError(null)
+    setMailto(null)
+    setMailtoTruncated(false)
     appendMessage({ role: 'customer', text: message })
 
-    let assistantText = ''
+    const assistantText = { value: '' }
     const finishAssistant = (text: string) => {
       if (text.trim() !== '') appendMessage({ role: 'assistant', text })
     }
@@ -164,27 +238,86 @@ export function SupportChat({ locale }: { locale: string }) {
         finishAssistant(strings.unavailable)
         return
       }
+      let pendingText = ''
+      let pendingIntent = 'other'
       await readSse(response, (chatEvent) => {
-        if (chatEvent.type === 'delta' && typeof chatEvent.text === 'string') {
-          assistantText += chatEvent.text
+        if (chatEvent.type === 'needs_contact') {
+          pendingText = typeof chatEvent.text === 'string' ? chatEvent.text : strings.needsContact
+          pendingIntent = typeof chatEvent.intent === 'string' ? chatEvent.intent : 'other'
           return
         }
-        if (chatEvent.type === 'escalation' && typeof chatEvent.text === 'string') {
-          finishAssistant(chatEvent.text)
-          return
-        }
-        if (chatEvent.type === 'limit') {
-          const fallback = chatEvent.reason === 'message_too_long'
-            ? strings.tooLong
-            : chatEvent.reason === 'too_many_turns'
-              ? strings.turnsExceeded
-              : strings.rateLimited
-          finishAssistant(typeof chatEvent.text === 'string' ? chatEvent.text : fallback)
-        }
+        handleChatEvent(chatEvent, assistantText, finishAssistant)
       })
-      finishAssistant(assistantText)
+      if (pendingText !== '') {
+        setPending({ message, history, intent: pendingIntent, text: pendingText })
+      }
+      finishAssistant(assistantText.value)
     } catch {
       finishAssistant(strings.unavailable)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submitEmail = async (event: FormEvent) => {
+    event.preventDefault()
+    if (pending === null || busy) return
+
+    const normalized = validContactEmail(email)
+    if (normalized === null) {
+      setEmailError(strings.emailInvalid)
+      return
+    }
+
+    setBusy(true)
+    setEmailError(null)
+    const assistantText = { value: '' }
+    const finishAssistant = (text: string) => {
+      if (text.trim() !== '') appendMessage({ role: 'assistant', text })
+    }
+
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          session_id: sessionId || readSessionId(),
+          locale,
+          history: pending.history,
+          message: pending.message,
+          contact: { email: normalized },
+          escalate: true,
+        }),
+      })
+      if (!response.ok) {
+        finishAssistant(strings.unavailable)
+        setPending(null)
+        return
+      }
+      let needsContactText = ''
+      let needsContactIntent = 'other'
+      await readSse(response, (chatEvent) => {
+        if (chatEvent.type === 'needs_contact') {
+          needsContactText = typeof chatEvent.text === 'string' ? chatEvent.text : strings.needsContact
+          needsContactIntent = typeof chatEvent.intent === 'string' ? chatEvent.intent : 'other'
+          return
+        }
+        handleChatEvent(chatEvent, assistantText, finishAssistant)
+      })
+      if (needsContactText !== '') {
+        setPending((previous) => previous === null ? previous : {
+          ...previous,
+          intent: needsContactIntent,
+          text: needsContactText,
+        })
+      } else {
+        setPending(null)
+        setEmail('')
+      }
+      finishAssistant(assistantText.value)
+    } catch {
+      finishAssistant(strings.unavailable)
+      setPending(null)
     } finally {
       setBusy(false)
     }
@@ -299,7 +432,98 @@ export function SupportChat({ locale }: { locale: string }) {
                 {strings.turnsExceeded}
               </p>
             )}
+            {mailto !== null && (
+              <div
+                style={{
+                  margin: 0,
+                  fontSize: '0.78rem',
+                  lineHeight: 1.45,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.25rem',
+                }}
+              >
+                <span style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  <a href={mailto} style={{ textDecoration: 'underline' }}>
+                    {strings.mailtoLabel}
+                  </a>
+                  <a
+                    href={SUPPORT_TELEGRAM}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ textDecoration: 'underline' }}
+                  >
+                    {strings.telegramLink}
+                  </a>
+                </span>
+                {mailtoTruncated && (
+                  <span style={{ color: 'var(--muted-fg)' }}>{strings.mailtoTruncated}</span>
+                )}
+              </div>
+            )}
           </div>
+
+          {pending !== null && (
+            <form
+              onSubmit={submitEmail}
+              style={{
+                padding: '0.75rem 0.9rem',
+                borderTop: '1px solid var(--border)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.4rem',
+              }}
+            >
+              <p role="status" style={{ margin: 0, fontSize: '0.8rem', lineHeight: 1.45 }}>
+                {pending.text}
+              </p>
+              <label htmlFor="chat-contact-email" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                {strings.emailLabel}
+              </label>
+              <input
+                id="chat-contact-email"
+                type="email"
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value)
+                  setEmailError(null)
+                }}
+                disabled={busy}
+                autoComplete="email"
+                style={{
+                  fontSize: '0.85rem',
+                  padding: '0.45rem 0.55rem',
+                  borderRadius: '0.5rem',
+                  border: '1px solid var(--border)',
+                  backgroundColor: 'var(--background)',
+                  color: 'var(--foreground)',
+                }}
+              />
+              {emailError !== null && (
+                <p role="alert" style={{ margin: 0, fontSize: '0.78rem', color: '#b00020' }}>
+                  {emailError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={busy}
+                style={{
+                  alignSelf: 'flex-start',
+                  padding: '0.45rem 0.7rem',
+                  borderRadius: '0.5rem',
+                  border: '1px solid var(--border)',
+                  backgroundColor: 'var(--accent)',
+                  color: '#fff',
+                  cursor: busy ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {strings.emailSubmit}
+              </button>
+              <a href={`/${locale}/privacy`} style={{ fontSize: '0.7rem', textDecoration: 'underline' }}>
+                {strings.privacyLink}
+              </a>
+            </form>
+          )}
 
           <form onSubmit={send} style={{ padding: '0.75rem 0.9rem', borderTop: '1px solid var(--border)' }}>
             <div style={{ display: 'flex', gap: '0.4rem' }}>
@@ -309,7 +533,7 @@ export function SupportChat({ locale }: { locale: string }) {
                 onChange={(event) => setInput(event.target.value)}
                 placeholder={strings.placeholder}
                 rows={2}
-                disabled={busy || atTurnLimit}
+                disabled={busy || atTurnLimit || pending !== null}
                 style={{
                   flex: 1,
                   resize: 'vertical',
@@ -323,7 +547,7 @@ export function SupportChat({ locale }: { locale: string }) {
               />
               <button
                 type="submit"
-                disabled={busy || atTurnLimit || input.trim() === ''}
+                disabled={busy || atTurnLimit || pending !== null || input.trim() === ''}
                 style={{
                   alignSelf: 'flex-end',
                   padding: '0.45rem 0.7rem',
@@ -331,7 +555,7 @@ export function SupportChat({ locale }: { locale: string }) {
                   border: '1px solid var(--border)',
                   backgroundColor: 'var(--accent)',
                   color: '#fff',
-                  cursor: busy || atTurnLimit ? 'not-allowed' : 'pointer',
+                  cursor: busy || atTurnLimit || pending !== null ? 'not-allowed' : 'pointer',
                 }}
               >
                 {strings.send}

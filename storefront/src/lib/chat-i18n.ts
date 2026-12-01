@@ -58,6 +58,13 @@ export interface ChatStrings {
   escalation: string
   escalationDelivered: string
   customsEscalation: string
+  needsContact: string
+  emailLabel: string
+  emailSubmit: string
+  emailInvalid: string
+  mailtoLabel: string
+  mailtoTruncated: string
+  telegramLink: string
   rateLimited: string
   tooLong: string
   turnsExceeded: string
@@ -81,6 +88,13 @@ export const CHAT_I18N: Record<ChatLocale, ChatStrings> = {
     escalation: `Non riesco a inoltrare il caso automaticamente: scrivi a ${SUPPORT_EMAIL} o a ${SUPPORT_TELEGRAM_HANDLE} su Telegram, ti risponde una persona del negozio.`,
     escalationDelivered: 'Il caso è aperto e consegnato: ti risponde una persona del negozio.',
     customsEscalation: `Per quella destinazione il costo lo calcola il checkout: in chat non diamo cifre doganali. Il caso passa a una persona del negozio; se non ricevi risposta scrivi a ${SUPPORT_EMAIL} o a ${SUPPORT_TELEGRAM_HANDLE}.`,
+    needsContact: 'Per aprire il caso serve un indirizzo email: lo usiamo solo per risponderti e il caso non parte finché non lo inserisci.',
+    emailLabel: 'La tua email',
+    emailSubmit: 'Invia il recapito',
+    emailInvalid: 'Inserisci un indirizzo email valido.',
+    mailtoLabel: 'Apri il caso nel tuo programma di posta',
+    mailtoTruncated: 'Nel link ci sono solo le ultime battute: il caso completo non è stato consegnato automaticamente.',
+    telegramLink: 'Scrivici su Telegram',
     rateLimited: 'Hai inviato troppi messaggi in poco tempo. Riprova fra qualche minuto.',
     tooLong: 'Il messaggio è troppo lungo: accorcialo e riprova.',
     turnsExceeded: 'Questa conversazione ha raggiunto il limite di turni. Aprine una nuova.',
@@ -102,6 +116,13 @@ export const CHAT_I18N: Record<ChatLocale, ChatStrings> = {
     escalation: `I can't forward this case automatically: write to ${SUPPORT_EMAIL} or to ${SUPPORT_TELEGRAM_HANDLE} on Telegram and a person from the shop will reply.`,
     escalationDelivered: 'The case is open and delivered: a person from the shop will reply.',
     customsEscalation: `For that destination the cost is calculated at checkout: we do not give customs figures in chat. The case goes to a person from the shop; if you do not hear back, write to ${SUPPORT_EMAIL} or to ${SUPPORT_TELEGRAM_HANDLE}.`,
+    needsContact: 'To open the case we need an email address: we use it only to reply, and the case does not start until you enter it.',
+    emailLabel: 'Your email',
+    emailSubmit: 'Send contact',
+    emailInvalid: 'Enter a valid email address.',
+    mailtoLabel: 'Open the case in your email app',
+    mailtoTruncated: 'The link only contains the latest turns: the full case was not delivered automatically.',
+    telegramLink: 'Message us on Telegram',
     rateLimited: 'You sent too many messages in a short time. Please try again in a few minutes.',
     tooLong: 'The message is too long: shorten it and try again.',
     turnsExceeded: 'This conversation has reached its turn limit. Start a new one.',
@@ -123,6 +144,13 @@ export const CHAT_I18N: Record<ChatLocale, ChatStrings> = {
     escalation: `Je ne peux pas transmettre ce dossier automatiquement : écrivez à ${SUPPORT_EMAIL} ou à ${SUPPORT_TELEGRAM_HANDLE} sur Telegram, une personne de la boutique vous répondra.`,
     escalationDelivered: 'Le dossier est ouvert et livré : une personne de la boutique va vous répondre.',
     customsEscalation: `Pour cette destination, le coût est calculé au checkout : nous ne donnons pas de chiffres douaniers dans le chat. Le dossier passe à une personne de la boutique ; sans réponse, écrivez à ${SUPPORT_EMAIL} ou à ${SUPPORT_TELEGRAM_HANDLE}.`,
+    needsContact: 'Pour ouvrir le dossier, il nous faut une adresse email : nous l’utilisons uniquement pour vous répondre et le dossier ne démarre pas tant que vous ne l’avez pas saisie.',
+    emailLabel: 'Votre email',
+    emailSubmit: 'Envoyer le contact',
+    emailInvalid: 'Saisissez une adresse email valide.',
+    mailtoLabel: 'Ouvrir le dossier dans votre messagerie',
+    mailtoTruncated: 'Le lien ne contient que les derniers échanges : le dossier complet n’a pas été transmis automatiquement.',
+    telegramLink: 'Écrivez-nous sur Telegram',
     rateLimited: 'Vous avez envoyé trop de messages en peu de temps. Réessayez dans quelques minutes.',
     tooLong: 'Le message est trop long : raccourcissez-le et réessayez.',
     turnsExceeded: 'Cette conversation a atteint sa limite de tours. Ouvrez-en une nouvelle.',
@@ -144,6 +172,13 @@ export const CHAT_I18N: Record<ChatLocale, ChatStrings> = {
     escalation: `No puedo reenviar el caso automáticamente: escribe a ${SUPPORT_EMAIL} o a ${SUPPORT_TELEGRAM_HANDLE} en Telegram y te responderá una persona de la tienda.`,
     escalationDelivered: 'El caso está abierto y entregado: te responderá una persona de la tienda.',
     customsEscalation: `Para ese destino el coste lo calcula el checkout: en el chat no damos cifras de aduana. El caso pasa a una persona de la tienda; si no recibes respuesta, escribe a ${SUPPORT_EMAIL} o a ${SUPPORT_TELEGRAM_HANDLE}.`,
+    needsContact: 'Para abrir el caso necesitamos una dirección de email: la usamos solo para responderte y el caso no empieza hasta que la introduzcas.',
+    emailLabel: 'Tu email',
+    emailSubmit: 'Enviar el contacto',
+    emailInvalid: 'Introduce una dirección de email válida.',
+    mailtoLabel: 'Abrir el caso en tu programa de correo',
+    mailtoTruncated: 'El enlace solo contiene los últimos mensajes: el caso completo no se ha entregado automáticamente.',
+    telegramLink: 'Escríbenos por Telegram',
     rateLimited: 'Has enviado demasiados mensajes en poco tiempo. Inténtalo de nuevo en unos minutos.',
     tooLong: 'El mensaje es demasiado largo: acórtalo e inténtalo de nuevo.',
     turnsExceeded: 'Esta conversación ha alcanzado el límite de turnos. Abre una nueva.',
@@ -165,6 +200,13 @@ export const CHAT_I18N: Record<ChatLocale, ChatStrings> = {
     escalation: `Ich kann den Fall nicht automatisch weiterleiten: schreib an ${SUPPORT_EMAIL} oder an ${SUPPORT_TELEGRAM_HANDLE} auf Telegram, eine Person aus dem Shop antwortet dir.`,
     escalationDelivered: 'Der Fall ist offen und zugestellt: eine Person aus dem Shop antwortet dir.',
     customsEscalation: `Für dieses Ziel berechnet der Checkout die Kosten: im Chat nennen wir keine Zollbeträge. Der Fall geht an eine Person aus dem Shop; falls keine Antwort kommt, schreib an ${SUPPORT_EMAIL} oder an ${SUPPORT_TELEGRAM_HANDLE}.`,
+    needsContact: 'Um den Fall zu öffnen, brauchen wir eine E-Mail-Adresse: Wir nutzen sie nur für die Antwort, und der Fall startet erst, wenn du sie eingibst.',
+    emailLabel: 'Deine E-Mail',
+    emailSubmit: 'Kontakt senden',
+    emailInvalid: 'Gib eine gültige E-Mail-Adresse ein.',
+    mailtoLabel: 'Den Fall im E-Mail-Programm öffnen',
+    mailtoTruncated: 'Der Link enthält nur die letzten Nachrichten: Der vollständige Fall wurde nicht automatisch zugestellt.',
+    telegramLink: 'Schreib uns auf Telegram',
     rateLimited: 'Du hast in kurzer Zeit zu viele Nachrichten gesendet. Bitte versuche es in einigen Minuten erneut.',
     tooLong: 'Die Nachricht ist zu lang: kürze sie und versuche es erneut.',
     turnsExceeded: 'Diese Unterhaltung hat ihr Turn-Limit erreicht. Starte eine neue.',

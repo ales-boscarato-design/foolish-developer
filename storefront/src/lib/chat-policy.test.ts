@@ -3,17 +3,20 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import {
+  MAX_EMAIL_CHARS,
   MAX_MESSAGE_CHARS,
   MAX_TURNS,
   ORDER_NUMBER_PATTERN,
   allowedNumbersFor,
   buildEscalationPayload,
+  buildMailtoHref,
   createRateLimiter,
   detectEscalationReason,
   detectLocale,
   escalationIntentFor,
   finalizeReply,
   guardReply,
+  normalizeContactEmail,
   normalizeNumberToken,
   numbersInText,
   parseChatRequest,
@@ -410,4 +413,145 @@ test('escalation: nessuna lingua promette un caso aperto, e l\'email del negozio
     assert.ok(!text.toLowerCase().includes(phrase.toLowerCase()), `${locale}: non deve dire "${phrase}"`)
     assert.ok(text.includes(SUPPORT_EMAIL), `${locale}: deve contenere ${SUPPORT_EMAIL}`)
   }
+})
+
+test('normalizeContactEmail: valida con trim, invalida altrimenti', () => {
+  assert.equal(MAX_EMAIL_CHARS, 254)
+  assert.equal(normalizeContactEmail('  Cliente@Example.COM  '), 'Cliente@Example.COM')
+  assert.equal(normalizeContactEmail('cliente@example.com'), 'cliente@example.com')
+  assert.equal(normalizeContactEmail('cliente.example.com'), null, 'senza chiocciola')
+  assert.equal(normalizeContactEmail('cliente esempio@example.com'), null, 'con spazio')
+  assert.equal(
+    normalizeContactEmail(`${'a'.repeat(300 - '@example.com'.length)}@example.com`),
+    null,
+    '300 caratteri',
+  )
+  assert.equal(normalizeContactEmail('a@b@c.com'), null, 'due chiocciole')
+  assert.equal(normalizeContactEmail('cliente@example'), null, 'dominio senza punto')
+  assert.equal(normalizeContactEmail(''), null, 'stringa vuota')
+  for (const value of [null, undefined, 42, {}, [], true]) {
+    assert.equal(normalizeContactEmail(value), null, `tipo non stringa: ${String(value)}`)
+  }
+  assert.equal(normalizeContactEmail('a,b@example.com'), null, 'virgola')
+  assert.equal(normalizeContactEmail('a;b@example.com'), null, 'punto e virgola')
+  assert.equal(normalizeContactEmail('<a@example.com>'), null, 'parentesi angolari')
+})
+
+test('parseChatRequest: contact valido, email normalizzata e name tagliato', () => {
+  const name = `  ${'Nome '.repeat(50)}  `
+  const parsed = parseChatRequest({
+    session_id: 'session-123',
+    message: 'dov\'e\' il mio ordine?',
+    contact: { email: '  Cliente@Example.COM  ', name },
+    escalate: true,
+  })
+  assert.equal(parsed.ok, true)
+  if (!parsed.ok) return
+  assert.equal(parsed.contactEmail, 'Cliente@Example.COM')
+  assert.equal(parsed.contactName, name.trim().slice(0, 120))
+  assert.equal(parsed.contactName?.length, 120)
+  assert.equal(parsed.escalate, true)
+
+  const minimal = parseChatRequest({ session_id: 'session-123', message: 'ciao' })
+  assert.equal(minimal.ok, true)
+  if (!minimal.ok) return
+  assert.equal(minimal.contactEmail, null)
+  assert.equal(minimal.contactName, null)
+  assert.equal(minimal.escalate, false)
+})
+
+test('parseChatRequest: contact malformato, email non valida non e\' un errore', () => {
+  for (const contact of ['x', 42, [], { email: 42 }, { name: 42 }]) {
+    const parsed = parseChatRequest({ session_id: 'session-123', message: 'ciao', contact })
+    assert.equal(parsed.ok, false, JSON.stringify(contact))
+    if (!parsed.ok) assert.equal(parsed.reason, 'invalid_body')
+  }
+
+  for (const email of ['cliente.example.com', 'cliente esempio@example.com', null]) {
+    const parsed = parseChatRequest({
+      session_id: 'session-123',
+      message: 'ciao',
+      contact: { email },
+    })
+    assert.equal(parsed.ok, true, String(email))
+    if (parsed.ok) assert.equal(parsed.contactEmail, null)
+  }
+
+  const contactNull = parseChatRequest({ session_id: 'session-123', message: 'ciao', contact: null })
+  assert.equal(contactNull.ok, true)
+  if (contactNull.ok) {
+    assert.equal(contactNull.contactEmail, null)
+    assert.equal(contactNull.contactName, null)
+  }
+})
+
+test('parseChatRequest: escalate vale solo il booleano true', () => {
+  for (const [value, expected] of [
+    [true, true],
+    [false, false],
+    ['true', false],
+    [1, false],
+    [null, false],
+    [undefined, false],
+  ] as const) {
+    const parsed = parseChatRequest({ session_id: 'session-123', message: 'ciao', escalate: value })
+    assert.equal(parsed.ok, true)
+    if (parsed.ok) assert.equal(parsed.escalate, expected, String(value))
+  }
+})
+
+test('buildEscalationPayload: il contatto valorizzato non cambia la forma', () => {
+  const payload = buildEscalationPayload({
+    locale: 'it',
+    sessionId: 'session-123',
+    intent: 'order',
+    transcript: [],
+    contact: { email: 'cliente@example.com', name: 'Mario' },
+  })
+  assert.deepEqual(payload.contact, { email: 'cliente@example.com', name: 'Mario' })
+  assert.equal(Object.keys(payload).length, 7, 'nessun campo in piu\'')
+})
+
+test('buildMailtoHref: oggetto esatto, righe cliente/assistente e orari', () => {
+  const at = '2026-12-01T10:00:00.000Z'
+  const transcript: ChatTurn[] = [
+    { role: 'customer', text: 'dov\'e\' il mio ordine?' },
+    { role: 'assistant', text: 'Apro un caso.' },
+  ]
+  const { href, truncated } = buildMailtoHref({ intent: 'order', locale: 'it', transcript, at })
+  assert.equal(truncated, false)
+  assert.ok(href.startsWith(`mailto:${SUPPORT_EMAIL}?subject=`), 'prefisso mailto')
+  assert.equal(href.includes('&body='), true)
+
+  const decoded = new URL(href)
+  const params = new URLSearchParams(decoded.search)
+  assert.equal(params.get('subject'), '[chat sito] order - it')
+  assert.equal(
+    params.get('body'),
+    '[10:00] cliente: dov\'e\' il mio ordine?\n[10:00] assistente: Apro un caso.',
+  )
+  const body = params.get('body') ?? ''
+  assert.ok(!/<[^>]+>/.test(body), 'nessun tag HTML nel corpo decodificato')
+  assert.equal(
+    `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('[chat sito] order - it')}&body=${encodeURIComponent('[10:00] cliente: dov\'e\' il mio ordine?\n[10:00] assistente: Apro un caso.')}`,
+    href,
+    'encodeURIComponent esatto',
+  )
+})
+
+test('buildMailtoHref: transcript lungo resta sotto 2000 e tronca', () => {
+  const at = '2026-12-01T10:00:00.000Z'
+  const long: ChatTurn[] = Array.from({ length: 20 }, (_, index) => ({
+    role: index % 2 === 0 ? 'customer' : 'assistant',
+    text: `riga ${index} ` + 'x'.repeat(600),
+  }))
+  const { href, truncated } = buildMailtoHref({ intent: 'refund', locale: 'en', transcript: long, at })
+  assert.equal(truncated, true)
+  assert.ok(href.length <= 2000, `href di ${href.length} caratteri`)
+  assert.ok(href.startsWith(`mailto:${SUPPORT_EMAIL}?subject=`), 'prefisso mailto')
+  const params = new URLSearchParams(new URL(href).search)
+  assert.equal(params.get('subject'), '[chat sito] refund - en')
+  const body = params.get('body') ?? ''
+  assert.ok(!/<[^>]+>/.test(body), 'nessun tag HTML')
+  assert.ok(body.includes('[... transcript troncato]'), 'il taglio e\' dichiarato nel corpo')
 })
