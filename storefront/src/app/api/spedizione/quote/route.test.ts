@@ -101,9 +101,16 @@ function quoteBodyWithModes() {
   }
 }
 
-let quoteBehaviour: 'ok' | 'down' | 'error' | 'modes' = 'ok'
+let quoteBehaviour: 'ok' | 'down' | 'error' | 'modes' | 'slow_modes' = 'ok'
 let cmsBehaviour: 'ok' | 'down' = 'ok'
 let quoteCalls = 0
+
+/**
+ * Quanto ci mette il servizio di quota a freddo: 4,5-6,5 s misurati il
+ * 02/12/2026 (fattura doganale + due quotazioni Packlink). Nel test 2,5 s
+ * bastano: e' piu' del timeout del primo totale (1,5 s) e meno del tetto.
+ */
+const SLOW_QUOTE_MS = 2_500
 
 const realFetch = globalThis.fetch
 globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -135,6 +142,16 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
     quoteCalls += 1
     if (quoteBehaviour === 'down') throw new TypeError('network down')
     if (quoteBehaviour === 'error') return new Response('{}', { status: 503 })
+    if (quoteBehaviour === 'slow_modes') {
+      // La quota a freddo: la risposta arriva quando il negozio ha gia' smesso
+      // di aspettarla (1,5 s). Il servizio continua il lavoro anche se il
+      // negozio chiude la connessione (ThreadingHTTPServer, misurato).
+      await new Promise((resolve) => setTimeout(resolve, SLOW_QUOTE_MS))
+      return new Response(JSON.stringify(quoteBodyWithModes()), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
     const body = quoteBehaviour === 'modes' ? quoteBodyWithModes() : quoteBody()
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }
@@ -294,4 +311,103 @@ test('limite di richieste: il servizio di quota non e spammabile dal negozio', a
     if (response.status === 429) limited += 1
   }
   assert.ok(limited > 0, 'attesa almeno una risposta 429')
+})
+
+test('il ripiego non resta in cache: la chiamata successiva richiede di nuovo la quota', async () => {
+  // Il difetto chiuso qui (misurato il 02/12/2026): dopo un timeout a 1,5 s la
+  // rotta metteva in cache la TABELLA per 60 s, quindi il secondo passaggio del
+  // carrello riceveva ancora `modes:null` anche col servizio ormai caldo.
+  const items = [{ sku: 'TS-A4', quantity: 2 }]
+  const ip = '203.0.113.41'
+  quoteBehaviour = 'down'
+  const before = quoteCalls
+
+  const first = await POST(request({ country: 'CH', city: 'Bern', postalCode: '3000', items }, ip))
+  const firstBody = await first.json()
+  assert.equal(first.status, 200)
+  assert.equal(firstBody.modes, null)
+  assert.equal(firstBody.source, 'price_table')
+
+  const second = await POST(request({ country: 'CH', city: 'Bern', postalCode: '3000', items }, ip))
+  assert.equal(second.status, 200)
+  assert.equal(quoteCalls - before, 2, 'il ripiego non deve essere riusato: la quota si richiede')
+
+  // E quando il servizio torna su, la stessa chiave porta la quota viva: il
+  // ripiego non e' "appiccicato".
+  quoteBehaviour = 'modes'
+  const third = await POST(request({ country: 'CH', city: 'Bern', postalCode: '3000', items }, ip))
+  const thirdBody = await third.json()
+  assert.equal(thirdBody.source, 'live_quote')
+  assert.deepEqual(parseQuoteModes(thirdBody)?.map((block) => block.mode), ['dap', 'ddp'])
+  quoteBehaviour = 'ok'
+})
+
+test('la quota viva resta in cache breve: due richieste, una sola chiamata al servizio', async () => {
+  // L'altra meta' della regola: non si butta via la quota viva a ogni giro.
+  const items = [{ sku: 'TS-A5', quantity: 3 }]
+  const ip = '203.0.113.42'
+  quoteBehaviour = 'modes'
+  const before = quoteCalls
+  const first = await POST(request({ country: 'CH', city: 'Lugano', postalCode: '6900', items }, ip))
+  const second = await POST(request({ country: 'CH', city: 'Lugano', postalCode: '6900', items }, ip))
+  assert.equal((await first.json()).source, 'live_quote')
+  assert.equal((await second.json()).source, 'live_quote')
+  assert.equal(quoteCalls - before, 1, 'la quota viva si riusa (cache breve)')
+  quoteBehaviour = 'ok'
+})
+
+test('quota a freddo: il primo totale non aspetta, il secondo passaggio trova le due modalita\' senza una seconda quotazione', async () => {
+  // Il cuore della correzione. Il servizio impiega 2,5 s (misurati 4,5-6,5 s in
+  // produzione: qui bastano a superare il timeout di 1,5 s). Il primo passaggio
+  // risponde con la tabella entro il timeout; il secondo aspetta la STESSA
+  // chiamata al servizio e porta le due modalita'. Nessuna seconda fattura.
+  const items = [{ sku: 'T-3D-WMN-BCK', quantity: 4 }]
+  const ip = '203.0.113.43'
+  quoteBehaviour = 'slow_modes'
+  const before = quoteCalls
+
+  const firstStarted = Date.now()
+  const first = await POST(request({ country: 'CH', city: 'Zurich', postalCode: '8001', items }, ip))
+  const firstMs = Date.now() - firstStarted
+  const firstBody = await first.json()
+  assert.equal(first.status, 200)
+  assert.equal(firstBody.source !== 'live_quote', true)
+  assert.equal(firstBody.modes, null)
+  assert.ok(firstMs < 2_000, `il primo totale non deve aspettare la quota (${firstMs} ms)`)
+
+  const secondStarted = Date.now()
+  const second = await POST(
+    request({ country: 'CH', city: 'Zurich', postalCode: '8001', items, followUp: true }, ip),
+  )
+  const secondMs = Date.now() - secondStarted
+  const secondBody = await second.json()
+  assert.equal(second.status, 200)
+  assert.equal(secondBody.source, 'live_quote')
+  const modes = parseQuoteModes(secondBody)
+  assert.ok(modes, 'il secondo passaggio deve portare le due modalita\'')
+  assert.deepEqual(modes.map((block) => block.mode), ['dap', 'ddp'])
+  assert.deepEqual(modes.map((block) => block.priceCents), [2102, 4729])
+  assert.ok(secondMs < 5_000, `il secondo passaggio sta dentro il tetto (${secondMs} ms)`)
+  assert.equal(quoteCalls - before, 1, 'una sola quotazione: il secondo passaggio aspetta quella in corso')
+  quoteBehaviour = 'ok'
+})
+
+test('secondo passaggio senza quota: si resta sulla tabella, nessuna modalita\' mostrata', async () => {
+  const items = [{ sku: 'TS-A5', quantity: 4 }]
+  const ip = '203.0.113.44'
+  quoteBehaviour = 'down'
+  const before = quoteCalls
+
+  const first = await POST(request({ country: 'CH', city: 'Sion', postalCode: '1950', items }, ip))
+  assert.equal((await first.json()).modes, null)
+  const second = await POST(
+    request({ country: 'CH', city: 'Sion', postalCode: '1950', items, followUp: true }, ip),
+  )
+  const secondBody = await second.json()
+  assert.equal(second.status, 200)
+  assert.equal(secondBody.modes, null)
+  assert.equal(secondBody.source, 'price_table')
+  // Nessuna promessa senza quota: nessuna modalita', e il prezzo e' la tabella.
+  assert.equal(quoteCalls - before, 2, 'ogni passaggio che non trova una quotazione la richiede')
+  quoteBehaviour = 'ok'
 })
