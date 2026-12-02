@@ -376,8 +376,17 @@ test('la pagina di checkout usa la guardia, non una condizione scritta a mano', 
     'il checkout deve importare la guardia da @/lib/free-shipping-badge',
   )
   assert.ok(
-    page.includes('showImportDutiesBadge') && /\{showImportDutiesBadge && \(/.test(page),
-    'il blocco del badge deve essere condizionato a showImportDutiesBadge',
+    page.includes('showImportDutiesBadge')
+      && /\{showImportDutiesBadge && !dutiesIncludedInPrice && \(/.test(page),
+    'il blocco del badge deve essere condizionato a showImportDutiesBadge E alla modalita\' addebitata',
+  )
+  // Dal 01/12/2026 il prezzo puo' NON comprendere i dazi (DAP): la riga «dazi e
+  // IVA…» descriverebbe un prezzo che non esiste. La condizione si pinna per
+  // intero (non solo il primo termine), altrimenti una costante al posto del
+  // valore calcolato la lascerebbe verde.
+  assert.ok(
+    /const dutiesIncludedInPrice = selectedModeQuote\?\.mode === 'ddp'\s*\|\| \(activeQuote !== null && activeQuote\.modes === null\)/.test(page),
+    'dutiesIncludedInPrice deve derivare dalla modalita\' addebitata (DDP) o dal percorso storico a una sola opzione',
   )
   // Gli argomenti si passano dal valore vero, non da una costante: la mutazione
   // `requiresQuote: false` lasciava il test verde finche' non si pinna anche la

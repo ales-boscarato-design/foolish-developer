@@ -33,6 +33,7 @@
     "test:affiliate-attribution": "tsx --test src/lib/affiliate-attribution.test.ts",
     "test:checkout-i18n": "tsx --test src/lib/checkout-i18n.test.ts",
     "test:landed-cost": "tsx --test src/lib/landed-cost.test.ts",
+    "test:landed-cost-modes": "tsx --test src/lib/landed-cost.modes.test.ts src/app/api/checkout-import-mode.test.ts",
     "test:landed-cost-display": "tsx --test src/lib/landed-cost-display.test.ts",
     "test:spedizione-quote": "tsx --test src/app/api/spedizione/quote/route.test.ts",
     "test:pwa-push-logout": "tsx --test src/lib/pwa-push-logout.test.ts",

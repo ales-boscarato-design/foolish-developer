@@ -120,17 +120,22 @@
     "promoCodePlaceholder": "CODE PROMO",
     "promoApply": "Appliquer",
     "promoFreeShipping": "✓ Livraison gratuite appliquée",
-    "shippingVerifiedNote": "Prix vérifié sur le devis de dédouanement : il comprend le transport, les droits, la TVA à l'importation et les frais DDP.",
-    "shippingPrudentialNote": "Estimation prudente, dédouanement inclus (transport, droits, TVA à l'importation, frais DDP) : le devis exact est vérifié avant l'expédition.",
+    "shippingVerifiedNote": "Prix vérifié sur le devis d'expédition de l'option choisie.",
+    "shippingPrudentialNote": "Estimation prudente du transport pour l'option choisie : le devis exact est vérifié avant l'expédition.",
     "promoFreeShippingShort": "Livraison gratuite",
     "promoFreeShippingNotApplicable": "non applicable à cette destination",
     "shippingQuoteRequired": "À devis",
-    "shippingQuoteRequiredNote": "Pour cette destination, la livraison est chiffrée dédouanement inclus (transport, droits de douane, TVA à l'importation, frais DDP) : écrivez-nous avant de payer.",
+    "shippingQuoteRequiredNote": "Pour cette destination, l'expédition est chiffrée avant le paiement : écrivez-nous.",
     "promoInvalid": "Code invalide",
     "promoInvalidExpired": "Code invalide ou expiré",
     "promoRemove": "Supprimer",
     "promoProDiscount": "Réduction Pro {percent}%",
-    "promoProActive": "✓ Réduction Pro {percent}% appliquée"
+    "promoProActive": "✓ Réduction Pro {percent}% appliquée",
+    "importModeTitle": "Comment payer les droits de douane et la TVA à l'importation",
+    "importModeDapLabel": "Les droits de douane et la TVA à l'importation sont payés au transporteur à la livraison. Ici, vous ne payez que le transport.",
+    "importModeDdpLabel": "Aucun frais à la livraison : nous payons les droits de douane et la TVA à l'importation. C'est plus cher.",
+    "importModeUkBelowThresholdNote": "Pour les envois au Royaume-Uni en dessous de 135 £ de marchandise, nous ne pouvons pas finaliser la commande en ligne (TVA britannique à percevoir au paiement). Écrivez-nous, nous trouverons une solution.",
+    "importModeUnavailableNote": "Pour cette destination, nous ne pouvons pas finaliser la commande en ligne : écrivez-nous, nous établirons le devis avant le paiement."
   },
   "grazie": {
     "title": "Commande reçue.",
@@ -255,7 +260,7 @@
         "title": "Gratuit au-dessus de {amount}€",
         "body": "Livraison gratuite sur la valeur des articles de la commande",
         "titleExtraEu": "Livraison calculée selon la destination",
-        "bodyExtraEu": "Droits de douane et TVA à l'importation inclus dans le prix de livraison"
+        "bodyExtraEu": "Droits de douane et TVA à l'importation : à la livraison ou inclus, à vous de choisir"
       }
     },
     "cards": {
@@ -392,7 +397,7 @@
       "italy": "Italie : {cost}€ · gratuite au-dessus de {amount}€",
       "europe": "Union européenne : {cost}€ · gratuite au-dessus de {amount}€",
       "maltaCyprus": "Malte : {malta}€ · Chypre : {cyprus}€ · gratuite au-dessus de {amount}€",
-      "extraEu": "Hors UE (Suisse, Norvège, Royaume-Uni, …) : livraison calculée au paiement, transport, dédouanement et TVA à l'importation inclus ; pour les destinations non encore chiffrables, la livraison est établie sur demande"
+      "extraEu": "Hors UE (Suisse, Norvège, Royaume-Uni, …) : livraison calculée au paiement. Vous choisissez le paiement des droits et de la TVA à l'importation : à la livraison auprès du transporteur (DAP) ou inclus dans le prix de livraison (DDP) ; pour les destinations non encore chiffrables, la livraison est établie sur demande"
     },
     "withdrawal": "5. Droit de rétractation",
     "withdrawalText1": "En vertu du D.Lgs. 206/2005, le consommateur a le droit de se rétracter du contrat dans un délai de 14 jours à compter de la réception du produit, sans avoir à fournir de motivation, à condition que le produit soit intact et non utilisé. Pour exercer la rétractation, écrivez à {email}.",

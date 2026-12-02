@@ -29,6 +29,13 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { getShippingZone } from './shipping'
 import {
+  decideImportMode,
+  parseQuoteModes,
+  purchasableModes,
+  type ImportMode,
+  type ImportModeQuote,
+} from './import-mode'
+import {
   EXTRA_EU_MINIMUM_SHIPPING_CENTS,
   extraEuMarginCents,
   extraEuProfileFor,
@@ -136,6 +143,25 @@ export interface ExtraEuShippingResolution {
   /** Quello che il cliente paga: intero di centesimi, mai 0, mai sotto il pavimento. */
   costCents: number
   source: ShippingPriceSource
+  /**
+   * Modalita' doganale ADDEBITATA: `dap` o `ddp` quando il prezzo nasce da una
+   * modalita' dichiarata dal servizio (o dal percorso DDP storico, che comprende
+   * dazi e IVA). E' sempre nota: un prezzo extra-UE che non sappia dire chi paga
+   * i dazi non esiste.
+   */
+  mode: ImportMode
+  /**
+   * true quando il prezzo appartiene a una modalita' che qualcuno HA SCELTO:
+   * il cliente, oppure l'unica acquistabile, oppure il percorso storico a una
+   * sola opzione. false SOLO nell'anteprima di visualizzazione della rotta del
+   * carrello, dove la scelta non c'e' ancora: quel prezzo si mostra, non si
+   * incassa e non produce `import_mode` nei metadata.
+   */
+  modeChosen: boolean
+  /** Le modalita' dichiarate dal servizio (contratto `modes`), o `null`. */
+  modes: ImportModeQuote[] | null
+  /** Collo quotato: serve alla pratica di spedizione, anche senza quota DDP. */
+  parcel: LandedCostQuoteParcel | null
   /** Base di costo (senza margine) da cui nasce il prezzo, in centesimi. */
   basisCostCents: number
   marginCents: number
@@ -207,6 +233,13 @@ export function signQuoteToken(args: {
   countryCode: string
   fingerprint: string
   costCents: number
+  /**
+   * Modalita' doganale a cui il prezzo congelato appartiene. Un gettone DAP non
+   * deve poter far incassare DDP (e viceversa): il pavimento del gettone alzerebbe
+   * il prezzo della modalita' scelta fino a quello di un'ALTRA modalita' che il
+   * cliente non ha scelto.
+   */
+  mode?: ImportMode | null
   now?: Date
   ttlSeconds?: number
 }): string | null {
@@ -219,6 +252,7 @@ export function signQuoteToken(args: {
     v: 1,
     c: String(args.countryCode ?? '').trim().toUpperCase(),
     f: args.fingerprint,
+    m: args.mode ?? null,
     k: args.costCents,
     e: exp,
   })
@@ -227,7 +261,7 @@ export function signQuoteToken(args: {
 
 export function verifyQuoteToken(
   token: unknown,
-  args: { countryCode: string; fingerprint: string; now?: Date },
+  args: { countryCode: string; fingerprint: string; mode?: ImportMode | null; now?: Date },
 ): number | null {
   if (typeof token !== 'string' || token.length === 0 || token.length > 1024) return null
   const secret = quoteTokenSecret()
@@ -257,6 +291,9 @@ export function verifyQuoteToken(
   if (parsed.v !== 1) return null
   if (parsed.c !== String(args.countryCode ?? '').trim().toUpperCase()) return null
   if (parsed.f !== args.fingerprint) return null
+  // Il gettone vale per la modalita' che ha congelato. Un gettone senza modalita'
+  // (`null`) non verifica una richiesta con modalita' e viceversa.
+  if ((parsed.m ?? null) !== (args.mode ?? null)) return null
   const costCents = parsed.k
   if (!Number.isSafeInteger(costCents) || (costCents as number) <= 0) return null
   const exp = parsed.e
@@ -464,20 +501,27 @@ export type QuoteFetchResult =
   | { ok: true; quote: LandedCostQuote }
   | { ok: false; reason: string }
 
+/** Risposta GREZZA del servizio: il corpo serve sia alle quote sia al campo `modes`. */
+type QuoteEnvelopeResult =
+  | { ok: true; body: unknown }
+  | { ok: false; reason: string }
+
 /**
- * Chiamata al servizio di quota, con attesa massima e nessun segreto in uscita
- * dal modulo (l'errore riporta il motivo, mai l'header).
+ * Una sola richiesta al servizio di quota. Il corpo resta grezzo perche' le due
+ * letture che ne derivano — `services` (quota DDP storica) e `modes` (le due
+ * modalita') — non devono costare due chiamate: ogni quota puo' creare una
+ * fattura doganale su Packlink.
  */
-export async function fetchLandedCostQuote(args: {
+async function requestQuoteEnvelope(args: {
   cartId: string
   countryCode: string
   destination: { zip?: string; city?: string }
   items: readonly { sku: string; quantity: number }[]
   fetchImpl?: typeof fetch
   timeoutMs?: number
-  config?: { url: string; secret: string; enabled: boolean }
-}): Promise<QuoteFetchResult> {
-  const config = args.config ?? quoteClientConfig()
+  config: { url: string; secret: string; enabled: boolean }
+}): Promise<QuoteEnvelopeResult> {
+  const config = args.config
   if (!config.enabled) return { ok: false, reason: 'disabled' }
   const timeoutMs = args.timeoutMs ?? quoteClientConfig().timeoutMs
   const doFetch = args.fetchImpl ?? fetch
@@ -504,12 +548,33 @@ export async function fetchLandedCostQuote(args: {
       signal: AbortSignal.timeout(timeoutMs),
     })
     if (!response.ok) return { ok: false, reason: `http_${response.status}` }
-    const parsed = parseQuoteResponse(await response.json())
-    return parsed ? { ok: true, quote: parsed } : { ok: false, reason: 'response_invalid' }
+    return { ok: true, body: await response.json() }
   } catch (error) {
     const name = error instanceof Error ? error.name : 'Error'
     return { ok: false, reason: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'unreachable' }
   }
+}
+
+/**
+ * Chiamata al servizio di quota, con attesa massima e nessun segreto in uscita
+ * dal modulo (l'errore riporta il motivo, mai l'header).
+ */
+export async function fetchLandedCostQuote(args: {
+  cartId: string
+  countryCode: string
+  destination: { zip?: string; city?: string }
+  items: readonly { sku: string; quantity: number }[]
+  fetchImpl?: typeof fetch
+  timeoutMs?: number
+  config?: { url: string; secret: string; enabled: boolean }
+}): Promise<QuoteFetchResult> {
+  const envelope = await requestQuoteEnvelope({
+    ...args,
+    config: args.config ?? quoteClientConfig(),
+  })
+  if (!envelope.ok) return { ok: false, reason: envelope.reason }
+  const parsed = parseQuoteResponse(envelope.body)
+  return parsed ? { ok: true, quote: parsed } : { ok: false, reason: 'response_invalid' }
 }
 
 /** Normalizza le righe per la quota: sku non vuoto e quantita' intera positiva. */
@@ -541,23 +606,68 @@ export function isPackSku(sku: unknown): boolean {
 }
 
 /**
- * Catena di risoluzione del prezzo extra-UE. Restituisce `null` SOLO quando non
- * esiste alcuna base di prezzo per quella destinazione: e' l'unico caso in cui
- * non si vende (regola di Alessandro), perche' non c'e' niente da addebitare.
+ * Esito della risoluzione del prezzo extra-UE, con il motivo quando non c'e' un
+ * prezzo. Il `null` unico di prima non distingueva «nessuna base di prezzo» da
+ * «il servizio dichiara le due modalita' e sono entrambe non quotabili»: due
+ * situazioni che si rispondono al cliente in modo diverso.
  */
-export async function resolveExtraEuShipping(args: {
+export type ExtraEuShippingOutcome =
+  | { status: 'ok'; resolution: ExtraEuShippingResolution }
+  | { status: 'not_extra_eu' }
+  /** Nessuna base di prezzo: non si vende. */
+  | { status: 'no_price_base' }
+  /** Due modalita' acquistabili e nessuna scelta del cliente: si chiede. */
+  | { status: 'import_mode_required' }
+  /** La scelta dichiarata non e' una modalita' del contratto. */
+  | { status: 'import_mode_unknown' }
+  /** La modalita' scelta non e' quotabile per questa destinazione. */
+  | { status: 'import_mode_unavailable'; requested: ImportMode }
+  /** Il servizio non dichiara nessuna modalita' quotabile: non si vende. */
+  | { status: 'import_mode_none_available'; modes: ImportModeQuote[] }
+
+export interface ResolveExtraEuShippingArgs {
   countryCode: string
   goodsCents: number
   destination?: { zip?: string; city?: string }
   items?: readonly { sku: string; quantity: number }[]
   quoteToken?: unknown
+  /** Scelta del cliente (`dap` | `ddp`). Assente = nessuna scelta dichiarata. */
+  importMode?: unknown
+  /**
+   * SOLO VISUALIZZAZIONE — la rotta che serve il prezzo al carrello. Con due
+   * modalita' acquistabili e nessuna scelta restituisce un'ANTEPRIMA
+   * (`modeChosen:false`) col prezzo della prima modalita', cosi' il carrello
+   * puo' mostrare le due opzioni. Il checkout non passa questo flag: li' senza
+   * scelta resta `import_mode_required` e non si incassa niente.
+   */
+  allowUnselectedModePreview?: boolean
   now?: Date
   fetchImpl?: typeof fetch
   quoteConfig?: { url: string; secret: string; enabled: boolean }
   timeoutMs?: number
-}): Promise<ExtraEuShippingResolution | null> {
+}
+
+/**
+ * Catena di risoluzione del prezzo extra-UE, con la modalita' doganale.
+ *
+ * Ordine (invariato dal 21/09/2026, con `modes` in testa quando il servizio lo
+ * espone):
+ *
+ *   1. le due modalita' dichiarate dal servizio → si addebita il `price_cents`
+ *      della modalita' SCELTA, in centesimi interi, senza margine e senza
+ *      pavimento: sono costi misurati, non stime;
+ *   2. quota live DDP storica (servizio senza `modes`) → base + margine +
+ *      pavimento, come prima: quel prezzo comprende dazi, IVA e fee DDP, quindi
+ *      la pratica che gli corrisponde e' DDP (`mode: 'ddp'`);
+ *   3. tabella in casa / profilo di paese → stessa aritmetica prudenziale, modo
+ *      DDP per lo stesso motivo (la base e' un costo sdoganato);
+ *   4. nessuna base di prezzo → non si vende.
+ */
+export async function resolveExtraEuShippingOutcome(
+  args: ResolveExtraEuShippingArgs,
+): Promise<ExtraEuShippingOutcome> {
   const country = String(args.countryCode ?? '').trim().toUpperCase()
-  if (getShippingZone(country) !== 'EXTRA_EU') return null
+  if (getShippingZone(country) !== 'EXTRA_EU') return { status: 'not_extra_eu' }
   const goodsCents = Number.isFinite(args.goodsCents) ? Math.max(0, Math.round(args.goodsCents)) : 0
 
   const items = args.items ? [...args.items] : []
@@ -570,25 +680,16 @@ export async function resolveExtraEuShipping(args: {
   // e dipende dal 409 del servizio per non incassare un prezzo sbagliato).
   const packLine = items.some((item) => isPackSku(item.sku))
 
-  // 1. prezzo congelato dal gettone: e' quello che il cliente ha visto.
-  const frozenCents = verifyQuoteToken(args.quoteToken, {
-    countryCode: country,
-    fingerprint,
-    now: args.now,
-  })
-
-  // 2. quota live (se c'e' un segreto configurato e un carrello da quotare).
-  let quote: LandedCostQuote | null = null
-  let quoteFailure: string | null = null
   const config = args.quoteConfig ?? quoteClientConfig()
+  let envelope: QuoteEnvelopeResult
   if (!config.enabled) {
-    quoteFailure = 'disabled'
+    envelope = { ok: false, reason: 'disabled' }
   } else if (packLine) {
-    quoteFailure = 'unsupported_cart_line'
+    envelope = { ok: false, reason: 'unsupported_cart_line' }
   } else if (items.length === 0) {
-    quoteFailure = 'no_items'
+    envelope = { ok: false, reason: 'no_items' }
   } else {
-    const result = await fetchLandedCostQuote({
+    envelope = await requestQuoteEnvelope({
       cartId: `tfc-web-${fingerprint}`,
       countryCode: country,
       destination: args.destination ?? {},
@@ -597,23 +698,129 @@ export async function resolveExtraEuShipping(args: {
       timeoutMs: args.timeoutMs,
       config,
     })
-    if (result.ok) {
+  }
+
+  // Le due modalita' dichiarate dal servizio. `null` = il servizio non le
+  // espone (contratto precedente): si resta sul percorso a una sola opzione.
+  const modes = envelope.ok ? parseQuoteModes(envelope.body) : null
+
+  let quote: LandedCostQuote | null = null
+  let quoteFailure: string | null = null
+  if (envelope.ok) {
+    const parsed = parseQuoteResponse(envelope.body)
+    if (parsed) {
       const totalQuantity = items.reduce(
         (sum, item) => sum + (Number.isFinite(item.quantity) ? item.quantity : 0),
         0,
       )
-      if (quoteImportChargesImplausible(result.quote, { countryCode: country, totalQuantity })) {
+      if (quoteImportChargesImplausible(parsed, { countryCode: country, totalQuantity })) {
         quoteFailure = 'inconsistent_import_charges'
       } else {
-        quote = result.quote
+        quote = parsed
       }
     } else {
-      quoteFailure = result.reason
+      quoteFailure = 'response_invalid'
     }
+  } else {
+    quoteFailure = envelope.reason
   }
 
   const profileCost = profileCostCents(country, goodsCents)
   const tableCost = tableCostCents(country, goodsCents)
+  // Il collo quotato serve alla pratica di spedizione: sulle modalita' la quota
+  // DDP puo' non esistere (services vuoto) e il collo sta sulla risposta.
+  const envelopeParcel = envelope.ok && envelope.body && typeof envelope.body === 'object'
+    ? parseParcel((envelope.body as Record<string, unknown>).parcel)
+    : null
+
+  if (modes !== null) {
+    const decision = decideImportMode(args.importMode, modes)
+    if (decision.status === 'none_available') {
+      return { status: 'import_mode_none_available', modes }
+    }
+    if (decision.status === 'required') {
+      if (!args.allowUnselectedModePreview) return { status: 'import_mode_required' }
+      // ANTEPRIMA di sola visualizzazione: il carrello deve poter mostrare le
+      // due opzioni PRIMA che il cliente scelga, e la rotta della quota e' la
+      // sua unica sorgente. Il prezzo e' quello della prima modalita'
+      // acquistabile (DAP nell'ordine del contratto) e `modeChosen:false`
+      // impedisce che diventi un incasso o un `import_mode` sui metadata.
+      const preview = purchasableModes(modes)[0]!
+      const previewCents = preview.priceCents as number
+      return {
+        status: 'ok',
+        resolution: {
+          costCents: previewCents,
+          source: 'live_quote',
+          mode: preview.mode,
+          modeChosen: false,
+          modes,
+          basisCostCents: previewCents,
+          marginCents: 0,
+          minChargeCents: EXTRA_EU_MINIMUM_SHIPPING_CENTS,
+          minimumChargeApplied: false,
+          quote,
+          parcel: quote?.parcel ?? envelopeParcel,
+          verified: true,
+          quoteFailure,
+          profileCostCents: profileCost ?? 0,
+          tableCostCents: tableCost,
+        },
+      }
+    }
+    if (decision.status === 'unknown') return { status: 'import_mode_unknown' }
+    if (decision.status === 'unavailable') {
+      return { status: 'import_mode_unavailable', requested: decision.requested }
+    }
+    if (decision.status !== 'ok') return { status: 'import_mode_none_available', modes }
+
+    // Gettoni e prezzi sono legati alla STESSA modalita': un prezzo congelato su
+    // DDP non deve alzare il prezzo di un ordine DAP.
+    const frozenCents = verifyQuoteToken(args.quoteToken, {
+      countryCode: country,
+      fingerprint,
+      mode: decision.mode,
+      now: args.now,
+    })
+    const modePriceCents = decision.quote.priceCents as number
+    // Il prezzo addebitato e' il `price_cents` della modalita' scelta. Il gettone
+    // puo' solo ALZARLO (mai abbassarlo sotto il costo dichiarato dal servizio):
+    // quello che il cliente ha visto non diventa mai meno di quello che paga.
+    const costCents = Math.max(modePriceCents, frozenCents ?? 0)
+    if (!Number.isSafeInteger(costCents) || costCents <= 0) return { status: 'no_price_base' }
+    return {
+      status: 'ok',
+      resolution: {
+        costCents,
+        source: 'live_quote',
+        mode: decision.mode,
+        modeChosen: true,
+        modes,
+        basisCostCents: modePriceCents,
+        marginCents: 0,
+        minChargeCents: EXTRA_EU_MINIMUM_SHIPPING_CENTS,
+        minimumChargeApplied: false,
+        quote,
+        parcel: quote?.parcel ?? envelopeParcel,
+        verified: true,
+        quoteFailure,
+        profileCostCents: profileCost ?? 0,
+        tableCostCents: tableCost,
+      },
+    }
+  }
+
+  // --- Percorso a una sola opzione (servizio senza `modes`) ------------------
+  // Il prezzo di questo percorso nasce da una base SDOGANATA (quota DDP, tabella
+  // in casa o profilo di paese con dazi, IVA e fee DDP): la pratica che gli
+  // corrisponde e' DDP, e il prezzo comprende gia' l'import. Non e' un default
+  // silenzioso: e' la modalita' che quel prezzo acquista.
+  const legacyFrozenCents = verifyQuoteToken(args.quoteToken, {
+    countryCode: country,
+    fingerprint,
+    mode: 'ddp',
+    now: args.now,
+  })
 
   let basisCostCents: number
   let source: ShippingPriceSource
@@ -627,7 +834,7 @@ export async function resolveExtraEuShipping(args: {
     basisCostCents = Math.max(quote.shippingAndImportCents, quote.landedCostCents)
     source = 'live_quote'
   } else if (profileCost === null && tableCost === null) {
-    return null
+    return { status: 'no_price_base' }
   } else {
     // Stessa funzione che il browser applica quando la risposta del server non
     // e' arrivata (`extraEuDisplayedPriceCents` in `landed-cost-price.ts`):
@@ -649,22 +856,48 @@ export async function resolveExtraEuShipping(args: {
   // mostrato 52,49, incassato 57,74). Regola invariata: il gettone non ABBASSA
   // mai il prezzo — se il costo verificato adesso e' piu' alto, si addebita
   // quello piu' alto, mai meno del costo sdoganato.
-  const frozenFloorCents = frozenCents ?? 0
+  const frozenFloorCents = legacyFrozenCents ?? 0
   const costCents = Math.max(withMargin, minChargeCents, frozenFloorCents)
 
-  if (!Number.isSafeInteger(costCents) || costCents <= 0) return null
+  if (!Number.isSafeInteger(costCents) || costCents <= 0) return { status: 'no_price_base' }
 
   return {
-    costCents,
-    source,
-    basisCostCents,
-    marginCents,
-    minChargeCents,
-    minimumChargeApplied: minChargeCents > withMargin && minChargeCents > frozenFloorCents,
-    quote,
-    verified: quote !== null,
-    quoteFailure,
-    profileCostCents: profileCost ?? 0,
-    tableCostCents: tableCost,
+    status: 'ok',
+    resolution: {
+      costCents,
+      source,
+      mode: 'ddp',
+      // Percorso a una sola opzione: il prezzo nasce da una base sdoganata e
+      // acquista DDP. Non e' una scelta del cliente fra due alternative, ma la
+      // modalita' che quel prezzo descrive — quindi e' una modalita' "scelta".
+      modeChosen: true,
+      modes: null,
+      basisCostCents,
+      marginCents,
+      minChargeCents,
+      minimumChargeApplied: minChargeCents > withMargin && minChargeCents > frozenFloorCents,
+      quote,
+      parcel: quote?.parcel ?? envelopeParcel,
+      verified: quote !== null,
+      quoteFailure,
+      profileCostCents: profileCost ?? 0,
+      tableCostCents: tableCost,
+    },
   }
+}
+
+/**
+ * Compatibilita' per i chiamanti che vogliono solo «c'e' un prezzo oppure no»
+ * (riordino, route della quota). Restituisce `null` per OGNI esito diverso da
+ * `ok`: chi deve distinguere i motivi usa `resolveExtraEuShippingOutcome`.
+ *
+ * Un'ANTEPRIMA di sola visualizzazione non e' un prezzo incassabile, quindi il
+ * wrapper spegne `allowUnselectedModePreview`: un chiamante che chiede «c'e' un
+ * prezzo?» non deve ricevere il prezzo di una modalita' che nessuno ha scelto.
+ */
+export async function resolveExtraEuShipping(
+  args: ResolveExtraEuShippingArgs,
+): Promise<ExtraEuShippingResolution | null> {
+  const outcome = await resolveExtraEuShippingOutcome({ ...args, allowUnselectedModePreview: false })
+  return outcome.status === 'ok' ? outcome.resolution : null
 }
