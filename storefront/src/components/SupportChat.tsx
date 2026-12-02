@@ -120,7 +120,7 @@ async function readSse(response: Response, onEvent: (event: ChatEvent) => void):
   if (buffer.trim() !== '') consumeBlock(buffer)
 }
 
-export function SupportChat({ locale }: { locale: string }) {
+export function SupportChat({ locale, enabled = true }: { locale: string; enabled?: boolean }) {
   const strings = chatStringsFor(locale)
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<UiMessage[]>([])
@@ -322,6 +322,10 @@ export function SupportChat({ locale }: { locale: string }) {
       setBusy(false)
     }
   }
+
+  // Senza chiave del provider la rotta risponde 503: meglio nessuna chat che una
+  // chat che apre e dice «non disponibile». Il layout decide, lato server.
+  if (!enabled) return null
 
   return (
     <div
