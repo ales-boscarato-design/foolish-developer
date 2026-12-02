@@ -285,7 +285,13 @@ export async function POST(req: NextRequest) {
   const city = boundedString(request.city, 80) ?? ''
   const postalCode = boundedString(request.postalCode, 16) ?? ''
   const fingerprint = cartFingerprint(items, country)
-  const cacheKey = `${fingerprint}:${subtotalCents}`
+  // La quota dipende ANCHE dalla destinazione: CAP e citta' viaggiano nella
+  // richiesta al servizio e cambiano il prezzo. La chiave di cache e della
+  // chiamata in volo li porta, altrimenti una quota calcolata per un CAP
+  // verrebbe servita — e firmata — per un altro (misurato in review: 4058 poi
+  // 8001 restituiva il prezzo di 4058 senza nuove chiamate).
+  const destinationKey = `${postalCode.toUpperCase()}|${city.toUpperCase()}`
+  const cacheKey = `${fingerprint}:${subtotalCents}:${destinationKey}`
   // Il secondo passaggio del carrello (il primo totale e' gia' a schermo) puo'
   // aspettare la quota che sta gia' arrivando; il primo passaggio no.
   const followUp = request.followUp === true
@@ -299,8 +305,9 @@ export async function POST(req: NextRequest) {
   let resolution = readCache(cacheKey, now)
   if (!resolution) {
     // La stessa chiamata al servizio serve il primo passaggio (che aspetta
-    // `LANDED_COST_TIMEOUT_MS`, 1,5 s) e il secondo (che aspetta fino a 5 s):
-    // nessuna seconda fattura doganale, nessuna seconda quotazione a freddo.
+    // `LANDED_COST_TIMEOUT_MS`, 1,5 s) e il secondo (che aspetta fino a
+    // `FOLLOW_UP_WAIT_MS`): nessuna seconda fattura doganale, nessuna seconda
+    // quotazione a freddo.
     const settled = await waitFor(
       sharedOutcome(cacheKey, resolutionArgs),
       followUp ? FOLLOW_UP_WAIT_MS : firstTotalWaitMs(),

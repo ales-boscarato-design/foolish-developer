@@ -45,10 +45,13 @@ export const QUOTE_FOLLOWUP_DELAY_MS = 2_500
  * misure del 02/12/2026 sul servizio vero danno 7-10 s (tre servizi quotati in
  * parallelo, la latenza di Packlink varia): con un tetto di 8 s la scelta non
  * comparirebbe quasi mai, e il ciclo resterebbe in piedi per un risultato che
- * si scarta. 12 s coprono la misura peggiore osservata senza lasciare il ciclo
- * aperto a tempo indefinito. Il primo totale non cambia: resta 1,5 s.
+ * si scarta. Il conto del ciclo peggiore: prima richiesta a 0,6 s, prima
+ * risposta entro 1,5 s (t=2,1 s), secondo passaggio a +2,5 s (t=4,6 s), che la
+ * rotta tiene fino a 8 s (t=12,6 s). Il tetto a 14 s lascia ~1,4 s perche' la
+ * risposta arrivi al browser invece di essere calcolata e poi buttata via. Il
+ * primo totale non cambia: resta 1,5 s.
  */
-export const QUOTE_FOLLOWUP_CAP_MS = 12_000
+export const QUOTE_FOLLOWUP_CAP_MS = 14_000
 
 /**
  * Tempo minimo che deve restare dopo il ritardo: una richiesta che partisse a

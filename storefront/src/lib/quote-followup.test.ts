@@ -312,7 +312,7 @@ test('la pagina chiede una sola seconda volta, tramite planQuoteFollowUp', () =>
   )
   // La richiesta di secondo passaggio viaggia con il flag che fa aspettare la
   // quotazione gia' in corso alla rotta.
-  assert.ok(/\n {12}followUp,/.test(source), 'il corpo deve portare `followUp`')
+  assert.ok(/^\s+followUp,$/m.test(source), 'il corpo deve portare `followUp`')
   assert.ok(
     /void requestQuote\(true\)/.test(source),
     'il secondo passaggio deve essere la richiesta con followUp=true',
@@ -322,10 +322,12 @@ test('la pagina chiede una sola seconda volta, tramite planQuoteFollowUp', () =>
     'un secondo passaggio fallito non deve cancellare il prezzo a schermo',
   )
 
-  // Il tetto del ciclo e' quello del pianificatore, e spegne le risposte tarde.
+  // Il tetto del ciclo e' quello del pianificatore e SPEGNE le risposte tarde:
+  // il pin prende il blocco intero, non solo la costante (un timer vuoto
+  // lascerebbe passare una risposta arrivata dopo il tetto).
   assert.ok(
-    /\}, QUOTE_FOLLOWUP_CAP_MS\)/.test(source),
-    'il tetto del ciclo deve essere QUOTE_FOLLOWUP_CAP_MS',
+    /budgetTimer = setTimeout\(\(\) => \{\n\s+cancelled = true\n\s+controller\.abort\(\)\n\s+\}, QUOTE_FOLLOWUP_CAP_MS\)/.test(source),
+    'il timer del tetto deve annullare il ciclo (cancelled + abort) a QUOTE_FOLLOWUP_CAP_MS',
   )
 
   // La risposta si legge con il lettore fail-closed, non con un parse inline.

@@ -70,15 +70,20 @@ function quoteBody() {
 }
 
 /** La stessa risposta, con il campo `modes` del contratto a due quote (card
- * t_53cd34a8): CH dichiara Fedex DAP 21,02 e UPS DDP 47,29. */
-function quoteBodyWithModes() {
+ * t_53cd34a8): CH dichiara Fedex DAP 21,02 e UPS DDP 47,29. Il prezzo dipende
+ * dal CAP come nella realta' (8001 = Zurigo costa piu' di 4058 = Basilea):
+ * cosi' un test puo' vedere se la quota di un CAP viene servita per un altro. */
+function quoteBodyWithModes(zip = '') {
+  const zurich = zip === '8001'
+  const dapCents = zurich ? 2200 : 2102
+  const ddpCents = zurich ? 4800 : 4729
   return {
     ...quoteBody(),
     modes: [
       {
         mode: 'dap',
         available: true,
-        price_cents: 2102,
+        price_cents: dapCents,
         carrier: 'Fedex',
         components: { transport_cents: 1809, insurance_cents: 293 },
         reason: null,
@@ -86,7 +91,7 @@ function quoteBodyWithModes() {
       {
         mode: 'ddp',
         available: true,
-        price_cents: 4729,
+        price_cents: ddpCents,
         carrier: 'UPS',
         components: {
           transport_cents: 2300,
@@ -106,14 +111,26 @@ let cmsBehaviour: 'ok' | 'down' = 'ok'
 let quoteCalls = 0
 
 /**
- * Quanto ci mette il servizio di quota a freddo: 4,5-6,5 s misurati il
- * 02/12/2026 (fattura doganale + due quotazioni Packlink). Nel test 2,5 s
- * bastano: e' piu' del timeout del primo totale (1,5 s) e meno del tetto.
+ * Quanto ci mette il servizio di quota a freddo: 4,5-10 s misurati il
+ * 02/12/2026 (fattura doganale + tre quotazioni Packlink in parallelo). Nel
+ * test 2,5 s bastano: e' piu' del timeout del primo totale (1,5 s) e meno del
+ * tetto. Il test che pinna l'attesa del secondo passaggio lo alza a 3,4 s.
  */
-const SLOW_QUOTE_MS = 2_500
+let slowQuoteMs = 2_500
+
+/** Il CAP che il negozio manda al servizio, letto dal corpo della richiesta. */
+function quoteZip(init?: RequestInit): string {
+  if (!init?.body) return ''
+  try {
+    const parsed = JSON.parse(String(init.body)) as { destination?: { zip?: string } }
+    return typeof parsed.destination?.zip === 'string' ? parsed.destination.zip : ''
+  } catch {
+    return ''
+  }
+}
 
 const realFetch = globalThis.fetch
-globalThis.fetch = (async (input: RequestInfo | URL) => {
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
   // L'URL base del CMS e' letto al caricamento del modulo: si stuba per
   // percorso, non per host.
@@ -140,19 +157,20 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   }
   if (url === QUOTE_URL) {
     quoteCalls += 1
+    const zip = quoteZip(init)
     if (quoteBehaviour === 'down') throw new TypeError('network down')
     if (quoteBehaviour === 'error') return new Response('{}', { status: 503 })
     if (quoteBehaviour === 'slow_modes') {
       // La quota a freddo: la risposta arriva quando il negozio ha gia' smesso
       // di aspettarla (1,5 s). Il servizio continua il lavoro anche se il
       // negozio chiude la connessione (ThreadingHTTPServer, misurato).
-      await new Promise((resolve) => setTimeout(resolve, SLOW_QUOTE_MS))
-      return new Response(JSON.stringify(quoteBodyWithModes()), {
+      await new Promise((resolve) => setTimeout(resolve, slowQuoteMs))
+      return new Response(JSON.stringify(quoteBodyWithModes(zip)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
     }
-    const body = quoteBehaviour === 'modes' ? quoteBodyWithModes() : quoteBody()
+    const body = quoteBehaviour === 'modes' ? quoteBodyWithModes(zip) : quoteBody()
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }
   throw new Error(`fetch non previsto nel test: ${url}`)
@@ -386,7 +404,9 @@ test('quota a freddo: il primo totale non aspetta, il secondo passaggio trova le
   const modes = parseQuoteModes(secondBody)
   assert.ok(modes, 'il secondo passaggio deve portare le due modalita\'')
   assert.deepEqual(modes.map((block) => block.mode), ['dap', 'ddp'])
-  assert.deepEqual(modes.map((block) => block.priceCents), [2102, 4729])
+  // Lo stub fa dipendere il prezzo dal CAP (Zurigo 8001): il prezzo che arriva
+  // e' quello di QUESTA destinazione, non uno qualunque.
+  assert.deepEqual(modes.map((block) => block.priceCents), [2200, 4800])
   assert.ok(secondMs < 5_000, `il secondo passaggio sta dentro il tetto (${secondMs} ms)`)
   assert.equal(quoteCalls - before, 1, 'una sola quotazione: il secondo passaggio aspetta quella in corso')
   quoteBehaviour = 'ok'
@@ -409,5 +429,51 @@ test('secondo passaggio senza quota: si resta sulla tabella, nessuna modalita\' 
   assert.equal(secondBody.source, 'price_table')
   // Nessuna promessa senza quota: nessuna modalita', e il prezzo e' la tabella.
   assert.equal(quoteCalls - before, 2, 'ogni passaggio che non trova una quotazione la richiede')
+  quoteBehaviour = 'ok'
+})
+
+test('la quota di un CAP non si serve per un altro CAP', async () => {
+  // La quota dipende dalla destinazione: se la chiave di cache (e della
+  // chiamata in volo) non portasse CAP e citta', il secondo indirizzo
+  // riceverebbe il prezzo del primo — mostrato e firmato come se fosse suo.
+  const items = [{ sku: 'T-3D-WMN-BCK', quantity: 3 }]
+  const ip = '203.0.113.46'
+  quoteBehaviour = 'modes'
+  const before = quoteCalls
+
+  const zurich = await POST(request({ country: 'CH', city: 'Zurich', postalCode: '8001', items }, ip))
+  const zurichBody = await zurich.json()
+  const basel = await POST(request({ country: 'CH', city: 'Basel', postalCode: '4058', items }, ip))
+  const baselBody = await basel.json()
+
+  assert.equal(quoteCalls - before, 2, 'due destinazioni diverse = due quotazioni')
+  assert.equal(zurichBody.costCents, 2200, 'il prezzo del CAP 8001')
+  assert.equal(baselBody.costCents, 2102, 'il prezzo del CAP 4058, non quello di 8001')
+  quoteBehaviour = 'ok'
+})
+
+test('il secondo passaggio aspetta la quota oltre il timeout del primo totale', async () => {
+  // Con il servizio che risponde a 3,4 s: il primo passaggio molla a 1,5 s, il
+  // secondo (che parte subito dopo) deve aspettare ~1,9 s per ricevere la
+  // quota. Se l'attesa del secondo passaggio scendesse al timeout del primo,
+  // il test diventerebbe rosso: e' il pin di FOLLOW_UP_WAIT_MS.
+  const items = [{ sku: 'TS-A5', quantity: 6 }]
+  const ip = '203.0.113.47'
+  slowQuoteMs = 3_400
+  quoteBehaviour = 'slow_modes'
+  const before = quoteCalls
+
+  const first = await POST(request({ country: 'CH', city: 'Bern', postalCode: '3011', items }, ip))
+  assert.equal((await first.json()).modes, null)
+
+  const second = await POST(
+    request({ country: 'CH', city: 'Bern', postalCode: '3011', items, followUp: true }, ip),
+  )
+  const secondBody = await second.json()
+  assert.equal(secondBody.source, 'live_quote')
+  assert.deepEqual(parseQuoteModes(secondBody)?.map((block) => block.mode), ['dap', 'ddp'])
+  assert.equal(quoteCalls - before, 1, 'la stessa quotazione, non una seconda')
+
+  slowQuoteMs = 2_500
   quoteBehaviour = 'ok'
 })
