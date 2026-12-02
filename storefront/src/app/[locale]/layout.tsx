@@ -10,6 +10,7 @@ import { getMessages } from 'next-intl/server'
 import { routing } from '@/i18n/routing'
 import { notFound } from 'next/navigation'
 import { Footer } from '@/components/Footer'
+import { SupportChat } from '@/components/SupportChat'
 import { PromoBar } from '@/components/PromoBar'
 import { MetaPixel } from '@/components/MetaPixel'
 import { ConsentBanner } from '@/components/ConsentBanner'
@@ -103,6 +104,10 @@ export default async function LocaleLayout({
               <NavWrapper />
               <main className="flex-1">{children}</main>
               <Footer />
+              {/* La chat compare solo quando la chiave del provider esiste: la rotta
+                  risponde 503 senza, e un widget che apre e dice «non disponibile»
+                  è peggio di nessun widget. Il flag è letto qui, lato server. */}
+              <SupportChat locale={locale} enabled={Boolean(process.env.DEEPSEEK_API_KEY)} />
               {/* Il pixel esiste solo con il consenso marketing: il componente
                   non renderizza nulla finche' il visitatore non ha scelto. */}
               <MetaPixel pixelId={process.env.NEXT_PUBLIC_META_PIXEL_ID} />
