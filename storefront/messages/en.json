@@ -260,7 +260,7 @@
         "title": "Free over {amount}€",
         "body": "Free shipping on the goods value of your order",
         "titleExtraEu": "Shipping calculated for your destination",
-        "bodyExtraEu": "Duties and VAT: on delivery or included, your choice"
+        "bodyExtraEu": "Import duties and VAT: on delivery or included, your choice"
       }
     },
     "cards": {

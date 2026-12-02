@@ -260,7 +260,7 @@
         "title": "Gratis sobre {amount}€",
         "body": "Envío gratis sobre el valor de los artículos del pedido",
         "titleExtraEu": "Envío calculado según el destino",
-        "bodyExtraEu": "Aranceles e IVA: a la entrega o incluidos, tú eliges"
+        "bodyExtraEu": "Aranceles e IVA de importación: a la entrega o incluidos, tú eliges"
       }
     },
     "cards": {

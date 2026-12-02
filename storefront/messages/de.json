@@ -260,7 +260,7 @@
         "title": "Gratis ab {amount}€",
         "body": "Kostenloser Versand ab dem Warenwert der Bestellung",
         "titleExtraEu": "Versand je nach Zielort berechnet",
-        "bodyExtraEu": "Zölle und Steuern: bei Lieferung oder inklusive, deine Wahl"
+        "bodyExtraEu": "Zölle und Einfuhrumsatzsteuer: bei Lieferung oder inklusive, deine Wahl"
       }
     },
     "cards": {

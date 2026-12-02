@@ -260,7 +260,7 @@
         "title": "Gratuit au-dessus de {amount}€",
         "body": "Livraison gratuite sur la valeur des articles de la commande",
         "titleExtraEu": "Livraison calculée selon la destination",
-        "bodyExtraEu": "Droits et TVA : à la livraison ou inclus, à vous de choisir"
+        "bodyExtraEu": "Droits de douane et TVA à l'importation : à la livraison ou inclus, à vous de choisir"
       }
     },
     "cards": {
