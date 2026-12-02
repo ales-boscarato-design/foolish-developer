@@ -12,7 +12,13 @@ import {
 import { freeShippingBadgeCopy, checkoutImportDutiesBadgeVisible } from '@/lib/free-shipping-badge'
 import { eurosToDisplayCents, formatEuro, formatEuroCents, formatMoneyCents } from '@/lib/money'
 import { extraEuDisplayedPriceCents } from '@/lib/landed-cost-price'
-import { purchasableModes, parseQuoteModes, type ImportMode, type ImportModeQuote } from '@/lib/import-mode'
+import { purchasableModes, type ImportMode, type ImportModeQuote } from '@/lib/import-mode'
+import {
+  planQuoteFollowUp,
+  readQuoteResponse,
+  QUOTE_FOLLOWUP_CAP_MS,
+  type QuoteAttempt,
+} from '@/lib/quote-followup'
 import { CheckCircle, XCircle, Loader2 } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -356,68 +362,122 @@ export default function CheckoutPage() {
 
   // Chiede al negozio il prezzo extra-UE della destinazione: la risposta e' la
   // stessa che il checkout ricalcola (o il gettone firmato di quel prezzo).
+  //
+  // Due passaggi, non un polling. Il primo parte subito e non aspetta piu' di
+  // 1,5 s (regola di prodotto: il primo totale non fa attendere). Se la quota a
+  // freddo — 4,5-6,5 s misurati il 02/12/2026 — non e' arrivata, il carrello
+  // mostra la tabella in casa e NON mostra la scelta. Dopo ~2,5 s il carrello
+  // richiede la quota UNA seconda volta: la rotta aspetta la quotazione gia' in
+  // corso, quindi non nasce una seconda fattura doganale, e quando `modes`
+  // arriva la scelta compare e il totale si aggiorna. Oltre il tetto
+  // (`QUOTE_FOLLOWUP_CAP_MS`) si resta sulla tabella: nessuna promessa senza
+  // quota. Se il secondo passaggio non serve — la prima risposta portava gia'
+  // le due modalita', la destinazione non si vende, il tetto di richieste e'
+  // raggiunto — non parte niente (`planQuoteFollowUp`).
   useEffect(() => {
     // Senza paese la zona non e' una destinazione: `getShippingZone('')` cade
     // su EXTRA_EU e manderebbe una quota per un paese che non esiste. Il paese
     // lo sceglie il cliente; prima non parte niente.
     if (!country || !isExtraEuDestination || items.length === 0) return
     const controller = new AbortController()
-    const timer = setTimeout(() => {
-      fetch('/api/spedizione/quote', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          country,
-          city: form.city,
-          postalCode: form.postalCode,
-          items: items.map((item) => ({ sku: item.sku, quantity: item.quantity })),
-        }),
-        signal: controller.signal,
+    const startedAt = Date.now()
+    let cancelled = false
+    let retried = false
+    let firstTimer: ReturnType<typeof setTimeout> | null = null
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
+    let budgetTimer: ReturnType<typeof setTimeout> | null = null
+
+    const scheduleFollowUp = (attempt: QuoteAttempt) => {
+      const plan = planQuoteFollowUp({
+        attempt,
+        alreadyRetried: retried,
+        elapsedMs: Date.now() - startedAt,
       })
-        .then(async (res) => {
-          if (!res.ok) {
-            const payload = await res.json().catch(() => null) as { code?: unknown } | null
-            const code = typeof payload?.code === 'string' ? payload.code : `http_${res.status}`
-            // Le destinazioni che il negozio non vende (UK sotto £135, nessuna
-            // modalita' quotabile) arrivano con un codice: si mostrano come
-            // blocco, non come «prezzo assente».
-            if (BOOKING_BLOCK_CODES.has(code)) {
-              setQuoteBlock({ key: quoteKey, code })
-              setQuotedShipping(null)
-              return
-            }
-            throw new Error(`quote ${res.status}`)
-          }
-          const data = await res.json()
-          if (!Number.isSafeInteger(data?.costCents) || data.costCents <= 0) throw new Error('quote non valida')
-          const tokens: Partial<Record<ImportMode, string | null>> = {}
-          const rawTokens = data.quoteTokens
-          if (rawTokens && typeof rawTokens === 'object') {
-            for (const mode of ['dap', 'ddp'] as const) {
-              const value = (rawTokens as Record<string, unknown>)[mode]
-              if (typeof value === 'string') tokens[mode] = value
-            }
-          }
-          setQuoteBlock(null)
-          setQuotedShipping({
-            key: quoteKey,
-            costCents: data.costCents,
-            verified: data.verified === true,
-            token: typeof data.quoteToken === 'string' ? data.quoteToken : null,
-            // Le modalita' dichiarate dal servizio, cosi' come sono: il browser
-            // non deduce e non ricalcola niente.
-            modes: parseQuoteModes(data),
-            tokens,
-          })
+      if (cancelled || plan.action !== 'retry') return
+      retried = true
+      retryTimer = setTimeout(() => {
+        void requestQuote(true)
+      }, plan.delayMs)
+    }
+
+    const requestQuote = async (followUp: boolean): Promise<void> => {
+      try {
+        const res = await fetch('/api/spedizione/quote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            country,
+            city: form.city,
+            postalCode: form.postalCode,
+            items: items.map((item) => ({ sku: item.sku, quantity: item.quantity })),
+            followUp,
+          }),
+          signal: controller.signal,
         })
-        .catch(() => {
-          if (controller.signal.aborted) return
-          setQuotedShipping(null)
+        if (cancelled) return
+        if (!res.ok) {
+          const payload = await res.json().catch(() => null) as { code?: unknown } | null
+          const code = typeof payload?.code === 'string' ? payload.code : null
+          // Le destinazioni che il negozio non vende (UK sotto £135, nessuna
+          // modalita' quotabile) arrivano con un codice: si mostrano come
+          // blocco, non come «prezzo assente».
+          if (code && BOOKING_BLOCK_CODES.has(code)) {
+            setQuoteBlock({ key: quoteKey, code })
+            setQuotedShipping(null)
+            return
+          }
+          scheduleFollowUp(
+            res.status === 429
+              ? { status: 'rate_limited' }
+              : res.status >= 500
+                ? { status: 'unavailable' }
+                : { status: 'rejected' },
+          )
+          // Un secondo passaggio fallito non cancella il prezzo gia' mostrato.
+          if (!followUp) setQuotedShipping(null)
+          return
+        }
+        const view = readQuoteResponse(await res.json())
+        if (cancelled) return
+        if (!view) {
+          scheduleFollowUp({ status: 'unavailable' })
+          if (!followUp) setQuotedShipping(null)
+          return
+        }
+        setQuoteBlock(null)
+        setQuotedShipping({
+          key: quoteKey,
+          costCents: view.costCents,
+          verified: view.verified,
+          token: view.token,
+          // Le modalita' dichiarate dal servizio, cosi' come sono: il browser
+          // non deduce e non ricalcola niente.
+          modes: view.modes,
+          tokens: view.tokens,
         })
+        scheduleFollowUp({ status: 'quote', modes: view.modes !== null })
+      } catch {
+        if (controller.signal.aborted || cancelled) return
+        scheduleFollowUp({ status: 'unavailable' })
+        if (!followUp) setQuotedShipping(null)
+      }
+    }
+
+    // Tetto del ciclo: oltre, una risposta che arriva non aggiorna piu' niente.
+    budgetTimer = setTimeout(() => {
+      cancelled = true
+      controller.abort()
+    }, QUOTE_FOLLOWUP_CAP_MS)
+
+    firstTimer = setTimeout(() => {
+      void requestQuote(false)
     }, 600)
     return () => {
+      cancelled = true
       controller.abort()
-      clearTimeout(timer)
+      if (firstTimer) clearTimeout(firstTimer)
+      if (retryTimer) clearTimeout(retryTimer)
+      if (budgetTimer) clearTimeout(budgetTimer)
     }
     // La chiave raccoglie carrello e destinazione: il carrello e' un array nuovo
     // a ogni render e non deve rilanciare la richiesta.

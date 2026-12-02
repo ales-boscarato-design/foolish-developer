@@ -117,6 +117,7 @@ jobs:
           npm run test:landed-cost-modes --silent
           npm run test:landed-cost-display --silent
           npm run test:spedizione-quote --silent
+          npm run test:quote-followup --silent
           npm run test:subscription --silent
           npm run test:subscription-zone --silent
           npm run test:subscription-checkout --silent
