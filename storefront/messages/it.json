@@ -120,17 +120,22 @@
     "promoCodePlaceholder": "CODICE PROMO",
     "promoApply": "Applica",
     "promoFreeShipping": "✓ Spedizione gratuita applicata",
-    "shippingVerifiedNote": "Prezzo verificato sulla quota di sdoganamento: comprende trasporto, dazi, IVA all'importazione e fee DDP.",
-    "shippingPrudentialNote": "Stima prudenziale con sdoganamento incluso (trasporto, dazi, IVA all'importazione, fee DDP): la quota esatta si verifica prima della spedizione.",
+    "shippingVerifiedNote": "Prezzo verificato sulla quota di trasporto della modalità scelta.",
+    "shippingPrudentialNote": "Stima prudenziale del trasporto della modalità scelta: la quota esatta si verifica prima della spedizione.",
     "promoFreeShippingShort": "Spedizione gratuita",
     "promoFreeShippingNotApplicable": "non applicabile a questa destinazione",
     "shippingQuoteRequired": "Da quotare",
-    "shippingQuoteRequiredNote": "Per questa destinazione la spedizione si quota con lo sdoganamento incluso (trasporto, oneri doganali, IVA all'importazione, fee DDP): scrivici prima di pagare.",
+    "shippingQuoteRequiredNote": "Per questa destinazione la spedizione si quota prima del pagamento: scrivici e te la quotiamo.",
     "promoInvalid": "Codice non valido",
     "promoInvalidExpired": "Codice non valido o scaduto",
     "promoRemove": "Rimuovi",
     "promoProDiscount": "Sconto Pro {percent}%",
-    "promoProActive": "✓ Sconto Pro {percent}% applicato"
+    "promoProActive": "✓ Sconto Pro {percent}% applicato",
+    "importModeTitle": "Come paghi dazi e IVA all'importazione",
+    "importModeDapLabel": "Dazi e IVA all'importazione li paghi alla consegna al corriere. Qui paghi solo il trasporto.",
+    "importModeDdpLabel": "Nessun costo alla consegna: dazi e IVA all'importazione li paghiamo noi. Costa di più.",
+    "importModeUkBelowThresholdNote": "Per il Regno Unito sotto £135 di merce non possiamo completare l'ordine online (IVA britannica da incassare al checkout). Scrivici e troviamo la strada.",
+    "importModeUnavailableNote": "Per questa destinazione non possiamo completare l'ordine online: scrivici e la quotiamo prima del pagamento."
   },
   "grazie": {
     "title": "Ordine ricevuto.",
@@ -255,7 +260,7 @@
         "title": "Gratis sopra {amount}€ in Italia",
         "body": "Spedizione gratuita in Italia sul valore merce dell'ordine",
         "titleExtraEu": "Spedizione calcolata per destinazione",
-        "bodyExtraEu": "Dazi e IVA all'importazione inclusi nel prezzo di spedizione"
+        "bodyExtraEu": "Dazi e IVA all'importazione: alla consegna o inclusi, scegli tu"
       }
     },
     "cards": {
@@ -392,7 +397,7 @@
       "italy": "Italia: {cost}€ · gratuita sopra {amount}€",
       "europe": "Unione Europea: {cost}€ · gratuita sopra {amount}€",
       "maltaCyprus": "Malta: {malta}€ · Cipro: {cyprus}€ · gratuita sopra {amount}€",
-      "extraEu": "Extra-UE (Svizzera, Norvegia, Regno Unito, …): spedizione calcolata al checkout, comprende trasporto, sdoganamento e IVA all'importazione; per le destinazioni non ancora quotabili la spedizione si calcola su richiesta"
+      "extraEu": "Extra-UE (Svizzera, Norvegia, Regno Unito, …): spedizione calcolata al checkout. Scegli tu come pagare i dazi e l'IVA all'importazione: alla consegna al corriere (DAP), oppure inclusi nel prezzo di spedizione (DDP); per le destinazioni non ancora quotabili la spedizione si calcola su richiesta"
     },
     "withdrawal": "5. Diritto di recesso",
     "withdrawalText1": "Ai sensi del D.Lgs. 206/2005, il consumatore ha diritto di recedere dal contratto entro 14 giorni dalla ricezione del prodotto, senza necessità di fornire motivazione, a condizione che il prodotto sia integro e non utilizzato. Per avviare il recesso scrivere a {email}.",

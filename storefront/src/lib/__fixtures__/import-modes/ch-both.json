@@ -1,0 +1,43 @@
+{
+  "status": "ok",
+  "goods_value": 99.0,
+  "parcel": {
+    "weight": 1.0,
+    "width": 20,
+    "height": 10,
+    "length": 30,
+    "packages": 1
+  },
+  "modes": [
+    {
+      "mode": "dap",
+      "available": true,
+      "price_cents": 2102,
+      "carrier": "Fedex",
+      "components": {
+        "transport_cents": 1809,
+        "insurance_cents": 293
+      },
+      "reason": null
+    },
+    {
+      "mode": "ddp",
+      "available": true,
+      "price_cents": 4729,
+      "carrier": "UPS",
+      "components": {
+        "transport_cents": 2300,
+        "insurance_cents": 357,
+        "import_charges_cents": 1477,
+        "ddp_fee_cents": 496,
+        "management_fee_cents": 99
+      },
+      "reason": null
+    }
+  ],
+  "services": [],
+  "cheapest": null,
+  "quoted_at": 1796150000.0,
+  "expires_at": 1796150900.0,
+  "cache": "miss"
+}

@@ -53,6 +53,12 @@ export const MONEY_PATH_READERS = [
 export const MONEY_PATH_WRITER = 'storefront/src/lib/promo.ts'
 export const CHECKOUT_ROUTE = 'storefront/src/app/api/stripe/checkout/route.ts'
 export const REORDER_ROUTE = 'storefront/src/app/api/account/reorder/[orderId]/route.ts'
+/** Il modulo che decide il prezzo e i metadata del riordino. */
+export const REORDER_MODULE = 'storefront/src/lib/reorder.ts'
+/** Il builder condiviso dei metadata di spedizione (checkout e riordino). */
+export const CHECKOUT_SESSION_BUILDER = 'storefront/src/lib/checkout-session.ts'
+/** La rotta che quota la spedizione extra-UE: e' una porta verso il pagamento. */
+export const UK_IMPORT_RULE_QUOTE_ROUTE = 'storefront/src/app/api/spedizione/quote/route.ts'
 export const MONEY_METADATA_WRITER_ROUTES = [CHECKOUT_ROUTE, REORDER_ROUTE]
 
 // La sessione dell'ABBONAMENTO e' creata con `subscription_data.metadata`: non e' il
@@ -695,6 +701,75 @@ function checkLockfiles() {
   return problems.length === 0 ? true : problems.join(' | ')
 }
 
+/**
+ * Il riordino extra-UE deve portare la modalita' doganale DELL'ORDINE ORIGINALE e
+ * rifiutare con un motivo dedicato quando l'ordine non la dichiara; il builder
+ * dei metadata deve rifiutare un'anteprima (modalita' non ancora scelta).
+ *
+ * Perche' un pin testuale e non un test di comportamento: i prezzi e i metadata
+ * restano coerenti con se stessi anche quando il riordino indovina la dogana
+ * (un DDP incassato per un ordine DAP ha un prezzo DDP e un metadata DDP), e
+ * l'errore si vede solo sulla pratica di spedizione — dove paghiamo i dazi al
+ * posto del cliente (ordine 31, Basilea: 47,72 contro 14,99 incassati).
+ */
+export function compareImportModePlumbing(reorderSource, metadataSource) {
+  const problems = []
+  const reorderPins = [
+    ['lettura della modalita` dall\'ordine', 'const orderImportMode = parseImportMode(isRecord(order) ? order.importMode : null)'],
+    ['passaggio della modalita` al resolver', 'importMode: orderImportMode ?? undefined,'],
+    ['rifiuto dedicato quando l\'ordine non la dichiara', "return refuse('modalita_doganale_mancante')"],
+  ]
+  for (const [label, needle] of reorderPins) {
+    if (!reorderSource.includes(needle)) problems.push(`reorder.ts: manca ${label}`)
+  }
+  if (!metadataSource.includes('if (resolution.modeChosen !== true)')) {
+    problems.push('checkout-session.ts: i metadata accettano una modalita` non scelta')
+  }
+  return problems
+}
+
+function checkImportModePlumbing() {
+  const problems = compareImportModePlumbing(read(REORDER_MODULE), read(CHECKOUT_SESSION_BUILDER))
+  return problems.length === 0 ? true : problems.join(' | ')
+}
+
+/**
+ * La regola fiscale britannica (≤ £135 di merce non si vende online) deve vivere
+ * su OGNI punto che puo' creare un pagamento verso una destinazione extra-UE.
+ *
+ * Perche' un pin e non un test di comportamento: il difetto non si vede nel
+ * percorso corretto — si vede nel percorso che manca. Quando il blocco stava
+ * solo nel checkout e nella quota, il riordino di un ordine GB sotto soglia
+ * produceva un piano `ok` e una sessione Stripe, e tutte le suite restavano
+ * verdi perche' nessun test del riordino guardava la soglia.
+ */
+export function compareUkImportRuleWriters(sources) {
+  const problems = []
+  const writers = [
+    ['checkout', sources.checkout],
+    ['rotta della quota', sources.quote],
+    ['riordino', sources.reorder],
+  ]
+  for (const [label, source] of writers) {
+    if (typeof source !== 'string' || !source.includes('checkUkImportRule({')) {
+      problems.push(`${label}: non applica la regola fiscale UK (checkUkImportRule)`)
+    }
+  }
+  if (typeof sources.reorder === 'string' && !sources.reorder.includes("'uk_sotto_soglia_merce'")) {
+    problems.push('riordino: manca il motivo dedicato per il Regno Unito sotto soglia')
+  }
+  return problems
+}
+
+function checkUkImportRuleWriters() {
+  const problems = compareUkImportRuleWriters({
+    checkout: read(CHECKOUT_ROUTE),
+    quote: read(UK_IMPORT_RULE_QUOTE_ROUTE),
+    reorder: read(REORDER_MODULE),
+  })
+  return problems.length === 0 ? true : problems.join(' | ')
+}
+
 function main() {
   const checks = [
     runCheck('file richiesti presenti', checkRequiredFiles),
@@ -703,6 +778,8 @@ function main() {
     runCheck('parita` chiavi i18n (5 lingue)', checkI18nParity),
     runCheck('metadata checkout -> percorsi soldi', checkMoneyMetadataContract),
     runCheck('riordino: metadata monetari con la funzione condivisa', checkMoneyMetadataWriters),
+    runCheck('riordino: modalita` doganale dall\'ordine, metadata senza modalita` non scelta', checkImportModePlumbing),
+    runCheck('regola fiscale UK (<= £135) su ogni porta verso il pagamento', checkUkImportRuleWriters),
     runCheck('tipi CMS rigenerati col cambio schema', checkGeneratedTypes),
     runCheck('nessun deploy/migration nei workflow', checkNoDeployInWorkflows),
     runCheck('nessun segreto nei file versionati', checkNoSecrets),
