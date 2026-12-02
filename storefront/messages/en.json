@@ -260,7 +260,7 @@
         "title": "Free over {amount}€",
         "body": "Free shipping on the goods value of your order",
         "titleExtraEu": "Shipping calculated for your destination",
-        "bodyExtraEu": "Import duties and VAT are paid by the recipient on delivery"
+        "bodyExtraEu": "Duties and VAT: on delivery or included, your choice"
       }
     },
     "cards": {
@@ -397,7 +397,7 @@
       "italy": "Italy: {cost}€ · free over {amount}€",
       "europe": "European Union: {cost}€ · free over {amount}€",
       "maltaCyprus": "Malta: {malta}€ · Cyprus: {cyprus}€ · free over {amount}€",
-      "extraEu": "Outside the EU (Switzerland, Norway, United Kingdom, …): shipping calculated at checkout, includes carriage, customs clearance and import VAT; for destinations we cannot quote yet, shipping is quoted on request"
+      "extraEu": "Outside the EU (Switzerland, Norway, United Kingdom, …): shipping calculated at checkout. You choose how to pay import duties and VAT: on delivery by the carrier (DAP), or included in the shipping price (DDP); for destinations we cannot quote yet, shipping is quoted on request"
     },
     "withdrawal": "5. Right of withdrawal",
     "withdrawalText1": "Under D.Lgs. 206/2005, the consumer has the right to withdraw from the contract within 14 days of receiving the product, without the need to provide justification, provided the product is intact and unused. To exercise withdrawal write to {email}.",

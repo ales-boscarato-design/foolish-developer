@@ -260,7 +260,7 @@
         "title": "Gratis sobre {amount}€",
         "body": "Envío gratis sobre el valor de los artículos del pedido",
         "titleExtraEu": "Envío calculado según el destino",
-        "bodyExtraEu": "Aranceles e IVA de importación los paga quien recibe, en la entrega"
+        "bodyExtraEu": "Aranceles e IVA: a la entrega o incluidos, tú eliges"
       }
     },
     "cards": {
@@ -397,7 +397,7 @@
       "italy": "Italia: {cost}€ · gratis a partir de {amount}€",
       "europe": "Unión Europea: {cost}€ · gratis a partir de {amount}€",
       "maltaCyprus": "Malta: {malta}€ · Chipre: {cyprus}€ · gratis a partir de {amount}€",
-      "extraEu": "Fuera de la UE (Suiza, Noruega, Reino Unido, …): envío calculado al pagar, incluye transporte, despacho de aduanas e IVA de importación; para los destinos aún no presupuestables, el envío se calcula a petición"
+      "extraEu": "Fuera de la UE (Suiza, Noruega, Reino Unido, …): envío calculado al pagar. Tú eliges cómo pagar los aranceles y el IVA de importación: a la entrega por el transportista (DAP) o incluidos en el precio del envío (DDP); para los destinos aún no presupuestables, el envío se calcula a petición"
     },
     "withdrawal": "5. Derecho de desistimiento",
     "withdrawalText1": "En virtud del D.Lgs. 206/2005, el consumidor tiene derecho a desistir del contrato en un plazo de 14 días desde la recepción del producto, sin necesidad de justificación, siempre que el producto esté intacto y sin usar. Para ejercer el desistimiento, escriba a {email}.",

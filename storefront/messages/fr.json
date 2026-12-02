@@ -260,7 +260,7 @@
         "title": "Gratuit au-dessus de {amount}€",
         "body": "Livraison gratuite sur la valeur des articles de la commande",
         "titleExtraEu": "Livraison calculée selon la destination",
-        "bodyExtraEu": "Droits de douane et TVA à l'importation payés par le destinataire à la livraison"
+        "bodyExtraEu": "Droits et TVA : à la livraison ou inclus, à vous de choisir"
       }
     },
     "cards": {
@@ -397,7 +397,7 @@
       "italy": "Italie : {cost}€ · gratuite au-dessus de {amount}€",
       "europe": "Union européenne : {cost}€ · gratuite au-dessus de {amount}€",
       "maltaCyprus": "Malte : {malta}€ · Chypre : {cyprus}€ · gratuite au-dessus de {amount}€",
-      "extraEu": "Hors UE (Suisse, Norvège, Royaume-Uni, …) : livraison calculée au paiement, transport, dédouanement et TVA à l'importation inclus ; pour les destinations non encore chiffrables, la livraison est établie sur demande"
+      "extraEu": "Hors UE (Suisse, Norvège, Royaume-Uni, …) : livraison calculée au paiement. Vous choisissez le paiement des droits et de la TVA à l'importation : à la livraison auprès du transporteur (DAP) ou inclus dans le prix de livraison (DDP) ; pour les destinations non encore chiffrables, la livraison est établie sur demande"
     },
     "withdrawal": "5. Droit de rétractation",
     "withdrawalText1": "En vertu du D.Lgs. 206/2005, le consommateur a le droit de se rétracter du contrat dans un délai de 14 jours à compter de la réception du produit, sans avoir à fournir de motivation, à condition que le produit soit intact et non utilisé. Pour exercer la rétractation, écrivez à {email}.",

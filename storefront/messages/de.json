@@ -260,7 +260,7 @@
         "title": "Gratis ab {amount}€",
         "body": "Kostenloser Versand ab dem Warenwert der Bestellung",
         "titleExtraEu": "Versand je nach Zielort berechnet",
-        "bodyExtraEu": "Einfuhrzölle und Einfuhrumsatzsteuer zahlt der Empfänger bei der Lieferung"
+        "bodyExtraEu": "Zölle und Steuern: bei Lieferung oder inklusive, deine Wahl"
       }
     },
     "cards": {
@@ -397,7 +397,7 @@
       "italy": "Italien: {cost}€ · kostenlos ab {amount}€",
       "europe": "Europäische Union: {cost}€ · kostenlos ab {amount}€",
       "maltaCyprus": "Malta: {malta}€ · Zypern: {cyprus}€ · kostenlos ab {amount}€",
-      "extraEu": "Außerhalb der EU (Schweiz, Norwegen, Vereinigtes Königreich, …): Versand wird an der Kasse berechnet, inklusive Transport, Zollabfertigung und Einfuhrumsatzsteuer; für noch nicht kalkulierbare Ziele auf Anfrage"
+      "extraEu": "Außerhalb der EU (Schweiz, Norwegen, Vereinigtes Königreich, …): Versand wird an der Kasse berechnet. Du entscheidest, wie Einfuhrzölle und Einfuhrumsatzsteuer gezahlt werden: bei Lieferung durch den Zusteller (DAP) oder im Versandpreis enthalten (DDP); für noch nicht kalkulierbare Ziele auf Anfrage"
     },
     "withdrawal": "5. Widerrufsrecht",
     "withdrawalText1": "Gemäß D.Lgs. 206/2005 hat der Verbraucher das Recht, den Vertrag innerhalb von 14 Tagen nach Erhalt des Produkts ohne Angabe von Gründen zu widerrufen, sofern das Produkt unversehrt und unbenutzt ist. Um den Widerruf auszuüben, schreiben Sie an {email}.",
