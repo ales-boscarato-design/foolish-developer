@@ -18,6 +18,8 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { cmsImageUrl } from '@/lib/cms'
 import { deliveryEstimateAfterNetworkError, formatDeliveryDate } from '@/lib/delivery-estimate'
+import { getPromoBarPhase, isChristmasDeliveryWindow } from '@/lib/promo-bar'
+import { usePromoBarPhase } from '@/components/PromoBar'
 import { readMarketingConsentFromCookieString } from '@/lib/meta-consent'
 
 /**
@@ -87,10 +89,13 @@ export default function CheckoutPage() {
 
   // Shipping
   const [country, setCountry] = useState('')
+  const [promoBarPhase, setPromoBarPhase] = useState<ReturnType<typeof getPromoBarPhase>>(null)
+  usePromoBarPhase(setPromoBarPhase)
+  const christmasDeliveryWindow = promoBarPhase === 'after-cutoff'
   // Destinazione + righe del carrello: e' l'identita' di un prezzo e di una
   // data. Si calcola qui perche' la stima si ricarica SOLO quando cambia.
   const cartLinesKey = JSON.stringify(items.map((item) => [item.sku, item.quantity, item.price]))
-  const deliveryKey = `${country}|${cartLinesKey}`
+  const deliveryKey = `${country}|${cartLinesKey}|${promoBarPhase ?? 'none'}`
 
   // Shipping form
   // `name` resta per i paesi che raccolgono un'unica stringa; per l'Italia la
@@ -158,6 +163,12 @@ export default function CheckoutPage() {
     if (!country || items.length === 0) return
     let cancelled = false
     const key = deliveryKey
+    const syncPromoPhaseIfChanged = () => {
+      const currentPhase = getPromoBarPhase(new Date())
+      if (currentPhase === promoBarPhase) return false
+      setPromoBarPhase(currentPhase)
+      return true
+    }
     // Una richiesta che non risponde mai non deve lasciare il cliente senza
     // uscita: dopo il timeout si passa dal percorso "nessuna data" e serve la
     // conferma esplicita, esattamente come per un errore di rete.
@@ -187,6 +198,7 @@ export default function CheckoutPage() {
         })
         const result = await response.json() as { deliveryEstimateDate?: string | null; productionDays?: number | null }
         if (cancelled) return
+        if (syncPromoPhaseIfChanged()) return
         const dateValid = result.deliveryEstimateDate === null || typeof result.deliveryEstimateDate === 'string'
         const productionValid = result.productionDays === null || typeof result.productionDays === 'number'
         if (response.ok && dateValid && productionValid) {
@@ -199,7 +211,7 @@ export default function CheckoutPage() {
           keepOrConfirm(null)
         }
       } catch {
-        if (!cancelled) keepOrConfirm(null)
+        if (!cancelled && !syncPromoPhaseIfChanged()) keepOrConfirm(null)
       } finally {
         clearTimeout(timeout)
       }
@@ -443,11 +455,8 @@ export default function CheckoutPage() {
 
   const canPay =
     !loading &&
-    !!country && estimateResolved &&
-    activeEstimate?.needsConfirmation !== true &&
-    // Una stima nuova in attesa di conferma blocca il pagamento: si parte con
-    // quella che il cliente ha accettato, non con una data appena cambiata.
-    pendingForCart === null &&
+    !!country &&
+    (christmasDeliveryWindow || (estimateResolved && activeEstimate?.needsConfirmation !== true && pendingForCart === null)) &&
     // Destinazione che il negozio non vende (UK sotto £135, nessuna modalita'
     // quotabile): nessun pagamento, nemmeno se il resto del form e' completo.
     activeBlock === null &&
@@ -562,6 +571,13 @@ export default function CheckoutPage() {
 
   // ---- Payment ----
   const handlePayment = async () => {
+    const now = new Date()
+    const currentPromoBarPhase = getPromoBarPhase(now)
+    if (currentPromoBarPhase !== promoBarPhase) {
+      setPromoBarPhase(currentPromoBarPhase)
+      return
+    }
+    const christmasWindowAtSubmit = isChristmasDeliveryWindow(now)
     setLoading(true)
     try {
       const res = await fetch('/api/stripe/checkout', {
@@ -598,7 +614,7 @@ export default function CheckoutPage() {
           // Modalita' doganale scelta: il server la richiede e la persiste, e
           // senza di essa un ordine extra-UE non si crea (nessun default).
           importMode: effectiveImportMode ?? undefined,
-          deliveryEstimateDate: activeEstimateDate ?? undefined,
+          deliveryEstimateDate: christmasWindowAtSubmit ? undefined : activeEstimateDate ?? undefined,
           discountAmount: proDiscount > 0 ? proDiscount : undefined,
           discountLabel: promoType === 'percent_pro' && promoData?.discountPercent
             ? `Sconto Foolish Pro ${promoData.discountPercent}%`
@@ -617,6 +633,13 @@ export default function CheckoutPage() {
       } else if (res.status === 409 && (data.error === 'delivery_estimate_changed' || data.error === 'delivery_estimate_unavailable') && (data.deliveryEstimateDate === null || typeof data.deliveryEstimateDate === 'string') && (data.productionDays === null || typeof data.productionDays === 'number')) {
         // Il server ha ricalcolato: il valore che restituisce e' l'autorita'.
         // Non e' una sostituzione silenziosa — il cliente lo legge qui sotto.
+        const nowAtResponse = new Date()
+        const phaseAtResponse = getPromoBarPhase(nowAtResponse)
+        if (phaseAtResponse !== promoBarPhase) {
+          setPromoBarPhase(phaseAtResponse)
+          return
+        }
+        const christmasWindowAtResponse = isChristmasDeliveryWindow(nowAtResponse)
         setEstimateState({
           shown: {
             key: deliveryKey,
@@ -626,7 +649,7 @@ export default function CheckoutPage() {
           },
           pending: null,
         })
-        if (data.deliveryEstimateDate === null) {
+        if (christmasWindowAtResponse || data.deliveryEstimateDate === null) {
           alert(t('deliveryEstimateUnavailable'))
         } else {
           alert(t('deliveryEstimate', {
@@ -764,7 +787,7 @@ export default function CheckoutPage() {
           )}
 
           {/* Cart items */}
-          {estimateResolved && (
+          {estimateResolved && !christmasDeliveryWindow && (
             <div className="mb-4 rounded-lg border px-4 py-3 text-sm" style={{ borderColor: 'var(--accent)', color: 'var(--foreground)' }}>
               {activeEstimateDate ? <>
                 <p className="font-medium">
@@ -801,7 +824,7 @@ export default function CheckoutPage() {
           )}
           {/* Una stima nuova non prende il posto di quella gia' mostrata se non
               con un clic: fino ad allora il pagamento resta disabilitato. */}
-          {pendingForCart && (
+          {pendingForCart && !christmasDeliveryWindow && (
             <div className="mb-4 rounded-lg border px-4 py-3 text-sm" style={{ borderColor: 'var(--accent)', color: 'var(--foreground)' }}>
               <p className="font-medium">
                 {pendingForCart.date
