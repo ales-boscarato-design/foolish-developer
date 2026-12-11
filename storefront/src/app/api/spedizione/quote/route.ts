@@ -22,8 +22,10 @@ import { getShippingZone, isAllowedShippingCountry } from '@/lib/shipping'
 import {
   cartFingerprint,
   isPackSku,
+  quoteClientConfig,
   resolveExtraEuShippingOutcome,
   signQuoteToken,
+  type ExtraEuShippingOutcome,
   type ExtraEuShippingResolution,
 } from '@/lib/landed-cost'
 import { checkUkImportRule, purchasableModes, ukGbpPerEurRate } from '@/lib/import-mode'
@@ -33,8 +35,28 @@ export const dynamic = 'force-dynamic'
 /** Il servizio di quota crea documenti doganali: non e' spammabile. */
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
 const RATE_LIMIT_MAX = 40
-/** Cache breve: assorbe i cambi di indirizzo del checkout senza ribattere la Pi. */
+/** Cache breve della sola quota VIVA: assorbe i cambi di indirizzo del checkout. */
 const CACHE_TTL_MS = 60_000
+/**
+ * Quanto vive una chiamata al servizio, indipendentemente dall'attesa della
+ * risposta HTTP. Misurato il 02/12/2026: una quota a freddo impiega 4,5-10 s
+ * (fattura doganale + tre quotazioni Packlink in parallelo; 7 s e 10 s nelle
+ * due misure di oggi, 4,5-5,1 s in quelle del coordinatore). Il primo totale
+ * non aspetta (`LANDED_COST_TIMEOUT_MS`, 1,5 s), ma la chiamata NON viene piu'
+ * abortita a 1,5 s: continua in background e deposita la quota viva nella
+ * cache, cosi' il secondo passaggio del carrello la trova senza una seconda
+ * fattura. Il tetto a 20 s e' quello dentro cui il servizio stesso dichiara
+ * di rinunciare (Packlink, 20 s per chiamata): serve solo a non lasciare una
+ * promessa appesa per sempre.
+ */
+const SERVICE_HARD_TIMEOUT_MS = 20_000
+/**
+ * Attesa del secondo passaggio: il primo totale e' gia' a schermo, quindi qui
+ * si puo' aspettare la quota che sta arrivando. 8 s perche' la quota a freddo
+ * misurata il 02/12/2026 arriva fra 7 e 10 s dal primo invio, e il secondo
+ * passaggio parte ~4 s dopo: 8 s coprono la misura peggiore osservata.
+ */
+const FOLLOW_UP_WAIT_MS = 8_000
 
 interface CacheEntry {
   resolution: ExtraEuShippingResolution
@@ -43,6 +65,18 @@ interface CacheEntry {
 
 const quoteCache = new Map<string, CacheEntry>()
 const rateLimitHits = new Map<string, number[]>()
+/**
+ * Chiamate al servizio in corso, per chiave di cache. Il secondo passaggio del
+ * carrello aspetta QUESTA promessa: senza, partirebbe una seconda quotazione a
+ * freddo (il servizio non deduplica le richieste in volo) che scadrebbe di
+ * nuovo a 1,5 s e non mostrerebbe mai le due modalita'.
+ */
+const inFlightQuotes = new Map<string, Promise<ExtraEuShippingOutcome>>()
+
+/** Attesa del primo totale: la regola di sempre, da env (default 1,5 s). */
+function firstTotalWaitMs(): number {
+  return quoteClientConfig().timeoutMs
+}
 
 function clientKey(req: NextRequest): string {
   const forwarded = req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || ''
@@ -72,8 +106,88 @@ function readCache(key: string, now: number): ExtraEuShippingResolution | null {
 }
 
 function writeCache(key: string, resolution: ExtraEuShippingResolution, now: number): void {
+  // SOLO la quota viva si mette in cache. Una risoluzione con `source !==
+  // 'live_quote'` e' un ripiego (servizio irraggiungibile, timeout a 1,5 s,
+  // carrello con pack): metterla in cache per 60 s la incolla al carrello anche
+  // quando il servizio e' gia' caldo, che e' esattamente il difetto chiuso qui
+  // (misurato il 02/12/2026: tabella servita per un minuto dopo un timeout).
+  if (resolution.source !== 'live_quote') return
   if (quoteCache.size > 500) quoteCache.clear()
   quoteCache.set(key, { resolution, expiresAt: now + CACHE_TTL_MS })
+}
+
+/**
+ * Avvia (o riusa) la chiamata al servizio per questa chiave. La promessa vive
+ * oltre l'attesa della risposta HTTP: chi arriva dopo — il secondo passaggio del
+ * carrello — aspetta la stessa chiamata invece di avviarne una seconda a freddo.
+ */
+function sharedOutcome(
+  cacheKey: string,
+  args: {
+    countryCode: string
+    goodsCents: number
+    destination: { zip?: string; city?: string }
+    items: readonly { sku: string; quantity: number }[]
+  },
+): Promise<ExtraEuShippingOutcome> {
+  const running = inFlightQuotes.get(cacheKey)
+  if (running) return running
+  const started = resolveExtraEuShippingOutcome({
+    ...args,
+    allowUnselectedModePreview: true,
+    timeoutMs: Math.max(firstTotalWaitMs(), SERVICE_HARD_TIMEOUT_MS),
+  })
+    // La quota viva che arriva dopo l'attesa del primo totale si deposita in
+    // cache: il secondo passaggio la trova anche se la promessa e' gia' chiusa.
+    .then((outcome) => {
+      if (outcome.status === 'ok') writeCache(cacheKey, outcome.resolution, Date.now())
+      return outcome
+    })
+    // Una chiamata che fallisce non deve lasciare una promessa rifiutata in
+    // mappa: il chiamante la tratta come «nessuna base di prezzo».
+    .catch((): ExtraEuShippingOutcome => ({ status: 'no_price_base' }))
+  const tracked = started.finally(() => {
+    if (inFlightQuotes.get(cacheKey) === tracked) inFlightQuotes.delete(cacheKey)
+  })
+  inFlightQuotes.set(cacheKey, tracked)
+  return tracked
+}
+
+/**
+ * Aspetta una promessa per un tempo limitato. `null` = il tempo e' scaduto e la
+ * promessa continua: il chiamante risponde con il ripiego prudenziale.
+ */
+async function waitFor(
+  promise: Promise<ExtraEuShippingOutcome>,
+  ms: number,
+): Promise<ExtraEuShippingOutcome | null> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  try {
+    const expired = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), ms)
+    })
+    return await Promise.race([promise, expired])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+/**
+ * Ripiego prudenziale senza rete: la stessa catena del server con il client di
+ * quota spento (tabella in casa -> profilo di paese). E' il prezzo che il
+ * carrello ha sempre mostrato quando la quota non arriva.
+ */
+function offlineOutcome(args: {
+  countryCode: string
+  goodsCents: number
+  destination: { zip?: string; city?: string }
+  items: readonly { sku: string; quantity: number }[]
+}): Promise<ExtraEuShippingOutcome> {
+  return resolveExtraEuShippingOutcome({
+    ...args,
+    allowUnselectedModePreview: true,
+    quoteConfig: { url: '', secret: '', enabled: false },
+  })
 }
 
 function boundedString(value: unknown, maxLength: number): string | null {
@@ -93,7 +207,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Richiesta non valida' }, { status: 400 })
   }
 
-  const request = body as { country?: unknown; city?: unknown; postalCode?: unknown; items?: unknown }
+  const request = body as {
+    country?: unknown
+    city?: unknown
+    postalCode?: unknown
+    items?: unknown
+    followUp?: unknown
+  }
   const country = boundedString(request.country, 2)?.toUpperCase()
   if (!country || !isAllowedShippingCountry(country)) {
     return NextResponse.json({ error: 'Destinazione non ammessa' }, { status: 400 })
@@ -165,21 +285,37 @@ export async function POST(req: NextRequest) {
   const city = boundedString(request.city, 80) ?? ''
   const postalCode = boundedString(request.postalCode, 16) ?? ''
   const fingerprint = cartFingerprint(items, country)
-  const cacheKey = `${fingerprint}:${subtotalCents}`
+  // La quota dipende ANCHE dalla destinazione: CAP e citta' viaggiano nella
+  // richiesta al servizio e cambiano il prezzo. La chiave di cache e della
+  // chiamata in volo li porta, altrimenti una quota calcolata per un CAP
+  // verrebbe servita — e firmata — per un altro (misurato in review: 4058 poi
+  // 8001 restituiva il prezzo di 4058 senza nuove chiamate).
+  const destinationKey = `${postalCode.toUpperCase()}|${city.toUpperCase()}`
+  const cacheKey = `${fingerprint}:${subtotalCents}:${destinationKey}`
+  // Il secondo passaggio del carrello (il primo totale e' gia' a schermo) puo'
+  // aspettare la quota che sta gia' arrivando; il primo passaggio no.
+  const followUp = request.followUp === true
+  const resolutionArgs = {
+    countryCode: country,
+    goodsCents: subtotalCents,
+    destination: { zip: postalCode, city },
+    items: items.map((item) => ({ sku: item.sku, quantity: item.quantity })),
+  }
 
   let resolution = readCache(cacheKey, now)
   if (!resolution) {
-    const outcome = await resolveExtraEuShippingOutcome({
-      countryCode: country,
-      goodsCents: subtotalCents,
-      destination: { zip: postalCode, city },
-      items: items.map((item) => ({ sku: item.sku, quantity: item.quantity })),
-      // QUESTA rotta deve solo MOSTRARE: con due modalita' acquistabili e
-      // nessuna scelta restituisce l'anteprima (`modeChosen:false`) col prezzo
-      // della prima, cosi' il carrello mostra le due opzioni. Il checkout NON
-      // passa questo flag: li' senza scelta resta `import_mode_required`.
-      allowUnselectedModePreview: true,
-    })
+    // La stessa chiamata al servizio serve il primo passaggio (che aspetta
+    // `LANDED_COST_TIMEOUT_MS`, 1,5 s) e il secondo (che aspetta fino a
+    // `FOLLOW_UP_WAIT_MS`): nessuna seconda fattura doganale, nessuna seconda
+    // quotazione a freddo.
+    const settled = await waitFor(
+      sharedOutcome(cacheKey, resolutionArgs),
+      followUp ? FOLLOW_UP_WAIT_MS : firstTotalWaitMs(),
+    )
+    // Tempo scaduto: si risponde con la base prudenziale senza rete, mentre la
+    // chiamata continua e depositera' la quota viva in cache per il secondo
+    // passaggio.
+    const outcome = settled ?? await offlineOutcome(resolutionArgs)
     if (outcome.status === 'import_mode_none_available') {
       return NextResponse.json(
         {
@@ -199,7 +335,7 @@ export async function POST(req: NextRequest) {
       )
     }
     resolution = outcome.resolution
-    writeCache(cacheKey, resolution, now)
+    writeCache(cacheKey, resolution, Date.now())
   }
 
   // Un gettone per OGNI modalita' acquistabile: ognuno congela il prezzo della
