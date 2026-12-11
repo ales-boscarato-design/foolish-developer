@@ -1,4 +1,5 @@
 import { getShippingZone } from './shipping'
+import { isChristmasDeliveryWindow } from './promo-bar'
 
 /**
  * Stima di consegna — UNA sola funzione calcola la data di un carrello.
@@ -188,13 +189,17 @@ export function estimateCartDelivery(args: {
   const productionDays = Math.ceil(slowestKnownProductionDays)
   const marginDays = productionUnknown ? UNKNOWN_PRODUCTION_MARGIN_DAYS[zone] : TRANSIT_MARGIN_DAYS[zone]
   const date = workingDaysBetween(departureDay(now), { productionDays, marginDays })
+  const estimatedDate = dateKey(date)
+  const promisedDate = isChristmasDeliveryWindow(now) && estimatedDate < '2027-01-03'
+    ? null
+    : estimatedDate
 
   return {
     zone,
     productionDays: productionUnknown ? null : productionDays,
     marginDays,
     fallback: productionUnknown,
-    date: dateKey(date),
+    date: promisedDate,
     reason: 'ok',
   }
 }

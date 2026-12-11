@@ -181,6 +181,44 @@ test('il calcolo non legge il fuso del processo: solo componenti Europe/Rome via
   assert.match(formatDeliveryDate('it-IT', noon('2026-11-24T00:00:00.000Z')), /martedì/i)
 })
 
+test('Christmas delivery window suppresses incompatible dates but preserves safe and baseline estimates', () => {
+  const before = estimateCartDelivery({ now: noon('2026-12-12T22:59:59.999Z'), country: 'IT', items: [] })
+  assert.equal(before.date, '2026-12-16', 'outside the window the existing estimate remains unchanged')
+
+  const atCutoff = estimateCartDelivery({ now: noon('2026-12-12T23:00:00Z'), country: 'IT', items: [] })
+  assert.equal(atCutoff.date, null, 'an early delivery date is not promised from the exact cutoff')
+
+  const unknown = estimateCartDelivery({
+    now: noon('2026-12-12T23:00:00Z'), country: 'IT', items: [{ madeToOrder: true, productionDays: null }],
+  })
+  assert.ok(unknown.date === null || unknown.date >= '2027-01-03', 'unknown production never promises an early date')
+  assert.equal(unknown.productionDays, null)
+
+  const after = estimateCartDelivery({ now: noon('2026-12-30T08:00:00Z'), country: 'IT', items: [] })
+  assert.equal(after.date, '2027-01-04', 'compatible post-cutoff dates remain available')
+
+  const outsideWindow = estimateCartDelivery({ now: noon('2027-01-03T08:00:00Z'), country: 'IT', items: [] })
+  assert.equal(outsideWindow.date, '2027-01-07', 'the original estimate resumes after the window')
+})
+
+test('delivery estimate identity and payment guard include the full rendered promo phase', () => {
+  const page = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'app', '[locale]', 'checkout', 'page.tsx'),
+    'utf8',
+  )
+  assert.match(page, /deliveryKey\s*=\s*`\$\{country\}\|\$\{cartLinesKey\}\|\$\{promoBarPhase\s*\?\?\s*'none'\}`/)
+
+  const paymentStart = page.indexOf('const handlePayment = async () =>')
+  const paymentEnd = page.indexOf('\n  }', paymentStart)
+  assert.ok(paymentStart >= 0 && paymentEnd > paymentStart, 'handlePayment block not found')
+  const payment = page.slice(paymentStart, paymentEnd)
+  assert.match(
+    payment,
+    /const now\s*=\s*new Date\(\)[\s\S]*?getPromoBarPhase\(now\)[\s\S]*?if\s*\(currentPromoBarPhase\s*!==\s*promoBarPhase\)\s*\{[\s\S]*?setPromoBarPhase\(currentPromoBarPhase\)[\s\S]*?return[\s\S]*?\}[\s\S]*?setLoading\(true\)[\s\S]*?fetch\('\/api\/stripe\/checkout'/,
+    'stale promo phase must resync and return before loading or checkout fetch',
+  )
+})
+
 test('una stima non arrivata richiede conferma esplicita, senza data di ripiego', () => {
   assert.deepEqual(deliveryEstimateAfterNetworkError('IT|cart'), {
     key: 'IT|cart', date: null, productionDays: null, needsConfirmation: true,
@@ -232,12 +270,11 @@ test('pin della pagina checkout: niente quota senza paese, niente stima appesa, 
   assert.ok(canPayStart > 0 && canPayEnd > canPayStart, 'blocco canPay non trovato')
   const canPay = page.slice(canPayStart, canPayEnd)
   assert.match(canPay, /!!country/, 'canPay richiede il paese')
-  assert.match(canPay, /estimateResolved/, 'canPay richiede la stima risolta')
-  assert.match(canPay, /activeEstimate\?\.needsConfirmation !== true/, 'canPay blocca una conferma pendente')
-  assert.match(canPay, /pendingForCart === null/, 'canPay blocca una stima in attesa')
+  assert.match(canPay, /\(christmasDeliveryWindow \|\| \(estimateResolved && activeEstimate\?\.needsConfirmation !== true && pendingForCart === null\)\)/, 'i tre guard della stima sono raggruppati dietro la finestra festiva')
 
-  // La data che parte verso il checkout e' quella mostrata.
-  assert.match(page, /deliveryEstimateDate: activeEstimateDate/, 'si invia la data mostrata, non un ricalcolo')
+  // La stima viene omessa solo durante la finestra; fuori resta la data mostrata.
+  assert.match(page, /deliveryEstimateDate:\s*christmasWindowAtSubmit\s*\?\s*undefined\s*:\s*activeEstimateDate\s*\?\?\s*undefined/, 'la data viene omessa solo durante la finestra')
+  assert.match(page, /deliveryEstimateDate:\s*christmasWindowAtSubmit\s*\?\s*undefined\s*:\s*activeEstimateDate/, 'fuori finestra viene inviata activeEstimateDate')
 
   // Una stima che non risponde non lascia il cliente appeso: abort dopo il
   // timeout e stesso percorso della stima assente (conferma esplicita).

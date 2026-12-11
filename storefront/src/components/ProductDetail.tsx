@@ -15,6 +15,7 @@ import { addListedComponent, listedComponents } from '@/lib/listed-components'
 import { track } from '@/lib/analytics'
 import { RichText } from './RichText'
 import { ReviewList } from './ReviewList'
+import { usePromoBarPhase } from './PromoBar'
 import type { Review } from '@/lib/reviews-db'
 
 // ─── Animation variants ─────────────────────────────────────────────────────
@@ -277,6 +278,7 @@ interface ProductDetailProps {
 export function ProductDetail({ product, reviews = [], reviewSummary = { average: 0, count: 0 } }: ProductDetailProps) {
   const t = useTranslations('product')
   const locale = useLocale()
+  const christmasDeliveryWindow = usePromoBarPhase() === 'after-cutoff'
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | undefined>(
     product.variants?.[0] ?? (product.basePrice != null ? {
       sku: product.slug,
@@ -706,7 +708,7 @@ export function ProductDetail({ product, reviews = [], reviewSummary = { average
             )}
 
             {/* Delivery estimate */}
-            {(product.shippingDays || product.madeToOrder) && (
+            {!christmasDeliveryWindow && (product.shippingDays || product.madeToOrder) && (
               <motion.div
                 variants={itemVariants}
                 className="rounded-xl px-4 py-3 text-sm border"
