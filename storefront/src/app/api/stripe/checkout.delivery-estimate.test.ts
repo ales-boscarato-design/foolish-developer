@@ -6,6 +6,24 @@ import test from 'node:test'
 import { NextRequest } from 'next/server'
 import Stripe from 'stripe'
 
+// La data promessa dipende dal giorno in cui gira il test e la finestra
+// natalizia (13/12 - 2/1) la sopprime di proposito: con l'orologio vero questo
+// test cambia esito a seconda del calendario. Si fissa a un lunedì feriale
+// fuori dalla finestra, prima delle 12 italiane, così l'attesa è sempre la
+// stessa e la regressione sulla data mostrata resta coperta tutto l'anno.
+const FIXED_NOW_MS = Date.parse('2026-06-15T08:00:00.000Z')
+const RealDate = Date
+class FixedDate extends RealDate {
+  constructor(...args: unknown[]) {
+    if (args.length === 0) super(FIXED_NOW_MS)
+    else super(...(args as [string | number | Date]))
+  }
+  static now() {
+    return FIXED_NOW_MS
+  }
+}
+globalThis.Date = FixedDate as DateConstructor
+
 // Fence every HTTPS path before the route is dynamically loaded. CMS access in
 // this test is only the ephemeral HTTP localhost server; Stripe is stubbed.
 const require = createRequire(import.meta.url)
@@ -169,6 +187,7 @@ test('real checkout route requires exact estimate confirmation before Stripe', a
     assert.equal(metadata.delivery_estimate_date, estimate.deliveryEstimateDate)
     assert.equal(blockedHttpsAttempts, 0, 'no external HTTPS attempt was made')
   } finally {
+    globalThis.Date = RealDate
     sessionsResource.create = originalCreate
     if (previousEnv.payloadUrl === undefined) delete process.env.PAYLOAD_PUBLIC_URL
     else process.env.PAYLOAD_PUBLIC_URL = previousEnv.payloadUrl
