@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
 import Link from 'next/link'
-import { Package, ArrowRight, CheckCircle } from 'lucide-react'
+import { CheckCircle } from 'lucide-react'
 import { Suspense } from 'react'
 import { OrderCompletedTracker } from '@/components/OrderCompletedTracker'
 import { telegramOrderLink } from '@/lib/order-ref'
@@ -119,20 +119,6 @@ async function OrderVerifier({ sessionId, locale }: { sessionId: string; locale:
           </div>
         )}
       </div>
-
-      {orderRef && (
-        <div className="mb-6">
-          <Link
-            href={`/account/ordine/${encodeURIComponent(orderRef)}`}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded font-semibold text-sm transition-opacity hover:opacity-80"
-            style={{ backgroundColor: 'var(--accent)', color: 'black' }}
-          >
-            <Package size={15} />
-            I tuoi ordini
-            <ArrowRight size={14} />
-          </Link>
-        </div>
-      )}
 
       <TelegramCta href={telegramHref} title={t('telegramTitle')} body={t('telegramBody')} cta={t('telegramCta')} />
     </>

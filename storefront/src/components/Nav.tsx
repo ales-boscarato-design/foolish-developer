@@ -7,7 +7,6 @@ import { motion, useScroll, useTransform, useSpring } from 'framer-motion'
 import { useTranslations, useLocale } from 'next-intl'
 import { useCart } from '@/lib/cart'
 import { Link, usePathname, useRouter } from '@/i18n/navigation'
-import NextLink from 'next/link'
 import { routing } from '@/i18n/routing'
 import { navLinksFor } from '@/lib/nav-links'
 
@@ -133,19 +132,7 @@ export function Nav({ hasLimitedProducts = true }: NavProps) {
                 </Link>
               </motion.div>
             ))}
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.25 + navLinks.length * 0.08, duration: 0.4, ease: 'easeOut' }}
-            >
-              <NextLink
-                href="/account"
-                className="tracking-wide transition-colors hover:text-[var(--accent)] text-[var(--muted-fg)]"
-              >
-                {t('account')}
-              </NextLink>
-            </motion.div>
-            {hasLimitedProducts && (
+          {hasLimitedProducts && (
               <motion.div
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -218,14 +205,6 @@ export function Nav({ hasLimitedProducts = true }: NavProps) {
               {t(l.labelKey)}
             </Link>
           ))}
-          <NextLink
-            href="/account"
-            onClick={() => setOpen(false)}
-            className="block px-6 py-4 text-sm font-medium tracking-wide border-b transition-colors hover:text-[var(--accent)] text-[var(--muted-fg)]"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            {t('account')}
-          </NextLink>
           {hasLimitedProducts && (
             <Link
               href="/limited"

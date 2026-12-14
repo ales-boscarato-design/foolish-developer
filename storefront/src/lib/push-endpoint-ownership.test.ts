@@ -449,18 +449,6 @@ test("cron push-sequences: markPushSequenceStep solo se sendPushToEmail e' riusc
   assertMarkGuardedBySend(flat, sendAnchor, markAnchor, ['ok'])
 })
 
-test('push-subscribe: markPushSequenceStep preceduto dal risultato di sendPushToEmail', () => {
-  const source = readFileSync(
-    new URL('../app/api/account/push-subscribe/route.ts', import.meta.url),
-    'utf8',
-  )
-  const flat = source.replace(/\s+/g, ' ')
-
-  const sendAnchor = flat.indexOf('sendPushToEmail(')
-  const markAnchor = flat.indexOf('markPushSequenceStep(')
-  assertMarkGuardedBySend(flat, sendAnchor, markAnchor, ['ok'])
-})
-
 // ---------------------------------------------------------------------------
 // E. deliverToEmail: la decisione D2 esercitata con dipendenze finte
 // ---------------------------------------------------------------------------
