@@ -79,7 +79,7 @@ self.addEventListener('push', (event) => {
     body: data.body ?? '',
     icon: '/icon-192.png',
     badge: '/icon-192.png',
-    data: { url: data.url ?? '/account' },
+    data: { url: data.url ?? '/' },
   }
   event.waitUntil(self.registration.showNotification(title, options))
 })
@@ -88,10 +88,10 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   event.waitUntil(
     clients.matchAll({ type: 'window' }).then((clientList) => {
-      const url = event.notification.data?.url ?? '/account'
+      const url = event.notification.data?.url ?? '/'
       for (const client of clientList) {
-        if (client.url.includes('/account') && 'focus' in client) {
-          client.navigate(url)
+        if ('focus' in client) {
+          if ('navigate' in client && client.url !== url) client.navigate(url)
           return client.focus()
         }
       }

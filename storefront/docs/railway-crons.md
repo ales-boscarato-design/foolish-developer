@@ -20,17 +20,16 @@ curl -sf -H "Authorization: Bearer ***" https://$RAILWAY_PUBLIC_DOMAIN/api/cron/
 Observed live evidence: deployment `SUCCESS`, terminating state expected,
 7 HTTP calls with status `200` in the verification window.
 
-## 2. PWA invite
+## 2. PWA invite — ritirato il 14/12/2026
 
 **Service:** `cron-pwa-invite`
 **Schedule:** `*/15 * * * *`
 **Endpoint:** `/api/cron/pwa-invite`
 
-```bash
-curl -sf -H "Authorization: Bearer ***" https://$RAILWAY_PUBLIC_DOMAIN/api/cron/pwa-invite
-```
-
-Observed live evidence: deployment `SUCCESS`, 7 HTTP calls with status `200`.
+Campagna ritirata insieme all'area personale e al magic link: l'endpoint
+risponde `200 {"ok":true,"retired":true,"sent":0}` senza inviare nulla e non
+scrive più su `marketing.pwa_invite_queue`. Il servizio Railway può essere
+spento.
 
 ## 3. Push sequences
 

@@ -137,6 +137,10 @@ const nextConfig: NextConfig = {
     const accountRedirects = [
       { source: '/account', destination: '/', permanent: false },
       { source: '/account/:path*', destination: '/', permanent: false },
+      ...LOCALES.flatMap((locale) => [
+        { source: `/${locale}/account`, destination: `/${locale}/`, permanent: false },
+        { source: `/${locale}/account/:path*`, destination: `/${locale}/`, permanent: false },
+      ]),
     ]
 
     return [...seboRedirects, ...infinityRedirects, ...frankRedirects, ...legacyRedirects, ...productCategoryRedirects, ...accountRedirects]

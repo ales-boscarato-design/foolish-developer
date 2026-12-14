@@ -3,66 +3,8 @@ import {
   sqlEndpointOwnership,
   subscriptionEndpoint,
   takeEndpointOwnership,
-  type EndpointOwnership,
   type SqlTag,
 } from './push-endpoint'
-
-export interface AccountSubscriber {
-  email: string
-  name: string | null
-  locale: string
-  level: string | null
-  styles: string[]
-  notify_orders: boolean
-  notify_new_batches: boolean
-  notify_offers: boolean
-  push_subscription: unknown | null
-  total_spent: number
-  purchase_count: number
-}
-
-export interface WishlistItem {
-  id: string
-  product_slug: string
-  product_name: string
-  product_price: number | null
-  saved_at: Date
-  notified_at: Date | null
-}
-
-export async function getAccountSubscriber(email: string): Promise<AccountSubscriber | null> {
-  const rows = await sql<AccountSubscriber[]>`
-    SELECT email, name, locale, level, styles,
-           notify_orders, notify_new_batches, notify_offers,
-           push_subscription, total_spent, purchase_count
-    FROM marketing.subscribers
-    WHERE email = ${email} AND status = 'active'
-    LIMIT 1
-  `
-  return rows[0] ?? null
-}
-
-export async function updateSubscriberProfile(
-  email: string,
-  data: {
-    level?: string | null
-    styles?: string[]
-    locale?: string
-    notify_orders?: boolean
-    notify_new_batches?: boolean
-    notify_offers?: boolean
-  }
-): Promise<void> {
-  if (Object.keys(data).length === 0) return
-
-  // Build individual updates to avoid sql.unsafe parameter binding issues
-  if (data.level !== undefined) await sql`UPDATE marketing.subscribers SET level = ${data.level ?? null}, updated_at = NOW() WHERE email = ${email}`
-  if (data.styles !== undefined) await sql`UPDATE marketing.subscribers SET styles = ${sql.array(data.styles)}::text[], updated_at = NOW() WHERE email = ${email}`
-  if (data.locale !== undefined) await sql`UPDATE marketing.subscribers SET locale = ${data.locale}, updated_at = NOW() WHERE email = ${email}`
-  if (data.notify_orders !== undefined) await sql`UPDATE marketing.subscribers SET notify_orders = ${data.notify_orders}, updated_at = NOW() WHERE email = ${email}`
-  if (data.notify_new_batches !== undefined) await sql`UPDATE marketing.subscribers SET notify_new_batches = ${data.notify_new_batches}, updated_at = NOW() WHERE email = ${email}`
-  if (data.notify_offers !== undefined) await sql`UPDATE marketing.subscribers SET notify_offers = ${data.notify_offers}, updated_at = NOW() WHERE email = ${email}`
-}
 
 export async function savePushSubscription(email: string, subscription: unknown): Promise<{ isFirstTime: boolean }> {
   const rows = await sql<{ had_sub: boolean }[]>`
@@ -128,47 +70,6 @@ export async function getSubscribersForSequence(): Promise<Array<{
   `
 }
 
-/**
- * D3: all'apertura della sessione, l'endpoint presente nel browser non appartiene
- * piu' ad altre email. Non scrive l'iscrizione di `email`: nessuno viene iscritto
- * senza consenso. `ownership` esiste per i test; in produzione e' l'adattatore SQL.
- */
-export async function claimBrowserEndpoint(
-  email: string,
-  endpoint: string,
-  ownership?: EndpointOwnership
-): Promise<string[]> {
-  const o = ownership ?? sqlEndpointOwnership(sql as unknown as SqlTag)
-  return takeEndpointOwnership(o, email, subscriptionEndpoint({ endpoint }))
-}
-
-export async function getWishlist(email: string): Promise<WishlistItem[]> {
-  return sql<WishlistItem[]>`
-    SELECT id, product_slug, product_name, product_price, saved_at, notified_at
-    FROM account.wishlist
-    WHERE subscriber_email = ${email}
-    ORDER BY saved_at DESC
-  `
-}
-
-export async function addToWishlist(
-  email: string,
-  item: { product_slug: string; product_name: string; product_price?: number }
-): Promise<void> {
-  await sql`
-    INSERT INTO account.wishlist (subscriber_email, product_slug, product_name, product_price)
-    VALUES (${email}, ${item.product_slug}, ${item.product_name}, ${item.product_price ?? null})
-    ON CONFLICT (subscriber_email, product_slug) DO NOTHING
-  `
-}
-
-export async function removeFromWishlist(email: string, productSlug: string): Promise<void> {
-  await sql`
-    DELETE FROM account.wishlist
-    WHERE subscriber_email = ${email} AND product_slug = ${productSlug}
-  `
-}
-
 // ─── Customer Offers ────────────────────────────────────────────────────────
 
 export interface CustomerOffer {
@@ -203,19 +104,6 @@ export async function createCustomerOffer(
     ON CONFLICT DO NOTHING
   `
   return code
-}
-
-export async function getActiveCustomerOffer(email: string): Promise<CustomerOffer | null> {
-  await ensureOffersTable()
-  const rows = await sql<CustomerOffer[]>`
-    SELECT * FROM account.customer_offers
-    WHERE email = ${email}
-      AND used = false
-      AND expires_at > NOW()
-    ORDER BY created_at DESC
-    LIMIT 1
-  `
-  return rows[0] ?? null
 }
 
 export async function getOfferByCode(code: string): Promise<CustomerOffer | null> {

@@ -1,8 +1,8 @@
 {
   "name": "The Foolish Butcher",
   "short_name": "Foolish",
-  "description": "La tua area personale",
-  "start_url": "/account",
+  "description": "The Foolish Butcher",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#0d0d0d",
   "theme_color": "#0d0d0d",
