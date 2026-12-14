@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import test from 'node:test'
 import type { CatalogProductFetcher } from './catalog'
-import type { ExtraEuShippingResolution } from './landed-cost'
+import {
+  resolveExtraEuShippingOutcome,
+  type ExtraEuShippingResolution,
+  type ResolveExtraEuShippingArgs,
+} from './landed-cost'
 import { handleReorder, planReorder } from './reorder'
 import { readCheckoutItemsMetadata } from './checkout-items-metadata'
 
@@ -75,6 +81,13 @@ function withVariantPrice(price: number) {
 const SHIPPING_RESOLUTION: ExtraEuShippingResolution = {
   costCents: 5_224,
   source: 'price_table',
+  // Il percorso prudenziale (tabella/profilo) parte da una base SDOGANATA:
+  // la modalita' che quel prezzo acquista e' DDP, e il servizio non dichiara
+  // le due modalita' (`modes: null`).
+  mode: 'ddp',
+  modeChosen: true,
+  modes: null,
+  parcel: null,
   basisCostCents: 4_749,
   marginCents: 475,
   minChargeCents: 4_800,
@@ -207,7 +220,7 @@ test('extra-UE senza base di prezzo: spedizione_da_quotare, con base: ok e metad
     order: extraEuOrder,
     sessionEmail: SESSION_EMAIL,
     fetchProduct: catalogFetcher(),
-    resolveExtraEu: async () => null,
+    resolveExtraEuOutcome: async () => ({ status: 'no_price_base' }),
   })
   assert.equal(refused.status, 'refused')
   if (refused.status === 'refused') {
@@ -220,9 +233,9 @@ test('extra-UE senza base di prezzo: spedizione_da_quotare, con base: ok e metad
     order: extraEuOrder,
     sessionEmail: SESSION_EMAIL,
     fetchProduct: catalogFetcher(),
-    resolveExtraEu: async (args) => {
-      seenDestination = args.destination
-      return SHIPPING_RESOLUTION
+    resolveExtraEuOutcome: async (args) => {
+      seenDestination = args.destination ?? null
+      return { status: 'ok', resolution: SHIPPING_RESOLUTION }
     },
   })
 
@@ -237,6 +250,252 @@ test('extra-UE senza base di prezzo: spedizione_da_quotare, con base: ok e metad
   }>
   const shipping = lineItems.find((line) => line.price_data.product_data.name === 'Spedizione')
   assert.equal(shipping?.price_data.unit_amount, 5_224)
+})
+
+// ------------------------------------- modalita' doganale del riordino extra-UE
+
+const CH_BOTH: unknown = JSON.parse(
+  readFileSync(join(process.cwd(), 'src', 'lib', '__fixtures__', 'import-modes', 'ch-both.json'), 'utf8'),
+)
+const QUOTE_STUB_CONFIG = {
+  url: 'http://quote.invalid/landed-cost/v1/quote',
+  secret: 'synthetic',
+  enabled: true,
+}
+
+/**
+ * Il resolver VERO del checkout, contro la fixture del servizio: la modalita'
+ * la legge l'ordine, non il test. Il test inietta solo la risposta della Pi.
+ */
+function quoteFixtureResolver(body: unknown) {
+  return (args: ResolveExtraEuShippingArgs) => resolveExtraEuShippingOutcome({
+    ...args,
+    quoteConfig: QUOTE_STUB_CONFIG,
+    fetchImpl: async () => new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  })
+}
+
+function chOrder(importMode?: 'dap' | 'ddp' | null) {
+  return order({
+    customerCountry: 'CH',
+    ...(importMode === undefined ? {} : { importMode }),
+    shippingAddress: {
+      name: 'Mario Rossi',
+      address1: 'Via Test 1',
+      city: 'Basel',
+      postalCode: '4058',
+      country: 'CH',
+    },
+    lineItems: [{ sku: 'SKU-1', name: 'Foglio', variantLabel: 'A4', quantity: 1, unitPrice: 12.5 }],
+  })
+}
+
+function shippingUnitAmount(plan: { sessionParams: Record<string, unknown> }): number | undefined {
+  const lineItems = plan.sessionParams.line_items as Array<{
+    price_data: { unit_amount: number; product_data: { name: string } }
+  }>
+  return lineItems.find((line) => line.price_data.product_data.name === 'Spedizione')?.price_data.unit_amount
+}
+
+test('riordino extra-UE DAP: la modalita\' dell\'ordine originale viaggia nel nuovo ordine', async () => {
+  const plan = await planReorder({
+    order: chOrder('dap'),
+    sessionEmail: SESSION_EMAIL,
+    fetchProduct: catalogFetcher(),
+    resolveExtraEuOutcome: quoteFixtureResolver(CH_BOTH),
+  })
+  assert.equal(plan.status, 'ok')
+  if (plan.status !== 'ok') return
+  const metadata = plan.sessionParams.metadata as Record<string, string>
+  assert.equal(metadata.import_mode, 'dap')
+  assert.equal(metadata.shipping_source, 'live_quote')
+  assert.equal(shippingUnitAmount(plan), 2_102)
+})
+
+test('riordino extra-UE DDP: si addebita e si dichiara il DDP dell\'ordine originale', async () => {
+  const plan = await planReorder({
+    order: chOrder('ddp'),
+    sessionEmail: SESSION_EMAIL,
+    fetchProduct: catalogFetcher(),
+    resolveExtraEuOutcome: quoteFixtureResolver(CH_BOTH),
+  })
+  assert.equal(plan.status, 'ok')
+  if (plan.status !== 'ok') return
+  const metadata = plan.sessionParams.metadata as Record<string, string>
+  assert.equal(metadata.import_mode, 'ddp')
+  assert.equal(shippingUnitAmount(plan), 4_729)
+})
+
+test('riordino extra-UE senza modalita\' nell\'ordine: motivo dedicato, nessuna sessione Stripe', async () => {
+  const plan = await planReorder({
+    order: chOrder(),
+    sessionEmail: SESSION_EMAIL,
+    fetchProduct: catalogFetcher(),
+    resolveExtraEuOutcome: quoteFixtureResolver(CH_BOTH),
+  })
+  assert.equal(plan.status, 'refused')
+  if (plan.status !== 'refused') return
+  assert.equal(plan.code, 'modalita_doganale_mancante')
+  assert.equal(plan.httpStatus, 409)
+  // Non e' «destinazione da quotare»: e' una scelta che l'ordine non dichiara.
+  assert.notEqual(plan.code, 'spedizione_da_quotare')
+
+  let createCalls = 0
+  const response = await handleReorder({
+    orderId: 'ORD-1',
+    sessionEmail: SESSION_EMAIL,
+    findOrder: async () => chOrder(),
+    fetchProduct: catalogFetcher(),
+    resolveExtraEuOutcome: quoteFixtureResolver(CH_BOTH),
+    createCheckoutSession: async () => {
+      createCalls += 1
+      return { url: 'https://stripe.test/session' }
+    },
+  })
+  assert.equal(response.status, 409)
+  assert.equal(((await response.json()) as { error: string }).error, 'modalita_doganale_mancante')
+  assert.equal(createCalls, 0, 'una scelta mancante non apre una sessione')
+})
+
+test('riordino extra-UE: se il servizio non espone piu\' la modalita\' scelta, non si cambia dogana in silenzio', async () => {
+  // Servizio sul contratto vecchio (nessun `modes`): il suo prezzo e' DDP.
+  // L'ordine pero' era DAP: incassarlo come DDP sarebbe un prodotto diverso.
+  const legacyBody = {
+    status: 'ok',
+    goods_value: 12.5,
+    parcel: { weight: 1, width: 20, height: 10, length: 30, packages: 1 },
+    services: [],
+  }
+  const plan = await planReorder({
+    order: chOrder('dap'),
+    sessionEmail: SESSION_EMAIL,
+    fetchProduct: catalogFetcher(),
+    resolveExtraEuOutcome: quoteFixtureResolver(legacyBody),
+  })
+  assert.equal(plan.status, 'refused')
+  if (plan.status !== 'refused') return
+  assert.equal(plan.code, 'modalita_doganale_mancante')
+})
+
+// --------------------------------------------- regola fiscale UK sul riordino
+
+/**
+ * Il riordino e' il secondo scrittore di pagamenti: la regola UK ≤ £135 deve
+ * valere anche qui, altrimenti un ordine GB creato prima del blocco si riordina
+ * e si incassa, aggirando la regola fiscale senza nessun segnale.
+ */
+function gbOrder(unitPrice: number, importMode: 'dap' | 'ddp' | null = 'ddp') {
+  return order({
+    customerCountry: 'GB',
+    ...(importMode === null ? {} : { importMode }),
+    shippingAddress: {
+      name: 'Mario Rossi',
+      address1: '10 Downing Street',
+      city: 'London',
+      postalCode: 'SW1A 1AA',
+      country: 'GB',
+    },
+    lineItems: [{ sku: 'SKU-1', name: 'Foglio', variantLabel: 'A4', quantity: 1, unitPrice }],
+  })
+}
+
+async function withUkRate<T>(rate: string | null, run: () => Promise<T>): Promise<T> {
+  const saved = process.env.UK_GBP_EUR_RATE
+  if (rate === null) delete process.env.UK_GBP_EUR_RATE
+  else process.env.UK_GBP_EUR_RATE = rate
+  try {
+    return await run()
+  } finally {
+    if (saved === undefined) delete process.env.UK_GBP_EUR_RATE
+    else process.env.UK_GBP_EUR_RATE = saved
+  }
+}
+
+test('riordino GB sotto £135 di merce: rifiuto dedicato, nessuna quota, nessuna sessione', async () => {
+  // 12,50 EUR * 0,8588 = 10,73 GBP, sotto la soglia di 135 GBP: e' lo stesso
+  // ordine con cui il checkout e la quota rifiutano.
+  let resolveCalls = 0
+  await withUkRate('0.8588', async () => {
+    const plan = await planReorder({
+      order: gbOrder(12.5),
+      sessionEmail: SESSION_EMAIL,
+      fetchProduct: catalogFetcher(withVariantPrice(12.5)),
+      resolveExtraEuOutcome: async () => {
+        resolveCalls += 1
+        return { status: 'ok', resolution: SHIPPING_RESOLUTION }
+      },
+    })
+    assert.equal(plan.status, 'refused')
+    if (plan.status !== 'refused') return
+    assert.equal(plan.code, 'uk_sotto_soglia_merce')
+    assert.equal(plan.httpStatus, 409)
+    // Non e' «destinazione da quotare»: e' una regola fiscale.
+    assert.notEqual(plan.code, 'spedizione_da_quotare')
+
+    let createCalls = 0
+    const response = await handleReorder({
+      orderId: 'ORD-1',
+      sessionEmail: SESSION_EMAIL,
+      findOrder: async () => gbOrder(12.5),
+      fetchProduct: catalogFetcher(withVariantPrice(12.5)),
+      resolveExtraEuOutcome: async () => ({ status: 'ok', resolution: SHIPPING_RESOLUTION }),
+      createCheckoutSession: async () => {
+        createCalls += 1
+        return { url: 'https://stripe.test/session' }
+      },
+    })
+    assert.equal(response.status, 409)
+    assert.equal(((await response.json()) as { error: string }).error, 'uk_sotto_soglia_merce')
+    assert.equal(createCalls, 0, 'una destinazione che non si vende non apre una sessione')
+  })
+  assert.equal(resolveCalls, 0, 'il rifiuto e` fiscale: non serve una quota doganale')
+})
+
+test('riordino GB sopra £135 di merce: si vende', async () => {
+  await withUkRate('0.8588', async () => {
+    const plan = await planReorder({
+      order: gbOrder(200),
+      sessionEmail: SESSION_EMAIL,
+      fetchProduct: catalogFetcher(withVariantPrice(200)),
+      resolveExtraEuOutcome: async () => ({ status: 'ok', resolution: SHIPPING_RESOLUTION }),
+    })
+    assert.equal(plan.status, 'ok')
+    if (plan.status !== 'ok') return
+    assert.equal(shippingUnitAmount(plan), 5_224)
+  })
+})
+
+test('riordino GB senza cambio dichiarato: non si vende (uk_rate_unavailable)', async () => {
+  await withUkRate(null, async () => {
+    let createCalls = 0
+    const plan = await planReorder({
+      order: gbOrder(200),
+      sessionEmail: SESSION_EMAIL,
+      fetchProduct: catalogFetcher(withVariantPrice(200)),
+      resolveExtraEuOutcome: async () => ({ status: 'ok', resolution: SHIPPING_RESOLUTION }),
+    })
+    assert.equal(plan.status, 'refused')
+    if (plan.status !== 'refused') return
+    assert.equal(plan.code, 'uk_rate_unavailable')
+    assert.equal(plan.httpStatus, 503)
+
+    const response = await handleReorder({
+      orderId: 'ORD-1',
+      sessionEmail: SESSION_EMAIL,
+      findOrder: async () => gbOrder(200),
+      fetchProduct: catalogFetcher(withVariantPrice(200)),
+      resolveExtraEuOutcome: async () => ({ status: 'ok', resolution: SHIPPING_RESOLUTION }),
+      createCheckoutSession: async () => {
+        createCalls += 1
+        return { url: 'https://stripe.test/session' }
+      },
+    })
+    assert.equal(response.status, 503)
+    assert.equal(createCalls, 0)
+  })
 })
 
 // ------------------------------------------------------- guardia preventivo BR
@@ -259,9 +518,9 @@ test('destinazione in preventivo (BR): spedizione_da_quotare prima della spedizi
     order: brOrder,
     sessionEmail: SESSION_EMAIL,
     fetchProduct: catalogFetcher(),
-    resolveExtraEu: async () => {
+    resolveExtraEuOutcome: async () => {
       resolveCalls += 1
-      return SHIPPING_RESOLUTION
+      return { status: 'ok', resolution: SHIPPING_RESOLUTION }
     },
   })
   assert.equal(direct.status, 'refused')

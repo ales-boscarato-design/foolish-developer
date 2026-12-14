@@ -7,6 +7,7 @@ import type { Product } from '@/lib/cms'
 import { cmsImageUrl } from '@/lib/cms'
 import { TiltCard } from './TiltCard'
 import { formatMoney } from '@/lib/money'
+import { productCardHref } from '@/lib/infinity-route'
 
 interface ProductCardProps {
   product: Product
@@ -26,7 +27,7 @@ export function ProductCard({ product, showLimitedBadge, className = '', formatL
   return (
     <TiltCard className={`h-full ${className}`}>
       <Link
-        href={`/prodotto/${product.slug}`}
+        href={productCardHref(product.slug, locale)}
         className="group block h-full rounded-xl overflow-hidden relative border transition-[border-color,background-color]"
         style={{
           backgroundColor: 'var(--surface-2)',

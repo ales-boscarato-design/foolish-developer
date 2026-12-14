@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useSyncExternalStore } from 'react'
+import { useTranslations } from 'next-intl'
 
 const FILM_SRC = '/infinity/sala-infinity.mp4'
 const subscribe = () => () => {}
@@ -10,6 +11,7 @@ const subscribe = () => () => {}
  * non viene aperto, quindi al primo paint non esiste alcuna richiesta del file.
  */
 export function FilmPlayer() {
+  const t = useTranslations('infinity.gallery')
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false)
 
@@ -26,9 +28,9 @@ export function FilmPlayer() {
 
   return (
     <details id="film" hidden={!hydrated} onToggle={onToggle}>
-      <summary>Guarda il film · 41 s</summary>
-      <video ref={videoRef} controls playsInline preload="none" aria-label="Film Sala Infinity" poster="/infinity/sala-mobile.webp" />
-      <small>Il video include una colonna sonora. Nessuna riproduzione automatica.</small>
+      <summary>{t('filmSummary')}</summary>
+      <video ref={videoRef} controls playsInline preload="none" aria-label={t('filmLabel')} poster="/infinity/sala-mobile.webp" />
+      <small>{t('filmNote')}</small>
     </details>
   )
 }

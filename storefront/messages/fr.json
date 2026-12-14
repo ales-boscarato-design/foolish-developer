@@ -120,17 +120,22 @@
     "promoCodePlaceholder": "CODE PROMO",
     "promoApply": "Appliquer",
     "promoFreeShipping": "✓ Livraison gratuite appliquée",
-    "shippingVerifiedNote": "Prix vérifié sur le devis de dédouanement : il comprend le transport, les droits, la TVA à l'importation et les frais DDP.",
-    "shippingPrudentialNote": "Estimation prudente, dédouanement inclus (transport, droits, TVA à l'importation, frais DDP) : le devis exact est vérifié avant l'expédition.",
+    "shippingVerifiedNote": "Prix vérifié sur le devis d'expédition de l'option choisie.",
+    "shippingPrudentialNote": "Estimation prudente du transport pour l'option choisie : le devis exact est vérifié avant l'expédition.",
     "promoFreeShippingShort": "Livraison gratuite",
     "promoFreeShippingNotApplicable": "non applicable à cette destination",
     "shippingQuoteRequired": "À devis",
-    "shippingQuoteRequiredNote": "Pour cette destination, la livraison est chiffrée dédouanement inclus (transport, droits de douane, TVA à l'importation, frais DDP) : écrivez-nous avant de payer.",
+    "shippingQuoteRequiredNote": "Pour cette destination, l'expédition est chiffrée avant le paiement : écrivez-nous.",
     "promoInvalid": "Code invalide",
     "promoInvalidExpired": "Code invalide ou expiré",
     "promoRemove": "Supprimer",
     "promoProDiscount": "Réduction Pro {percent}%",
-    "promoProActive": "✓ Réduction Pro {percent}% appliquée"
+    "promoProActive": "✓ Réduction Pro {percent}% appliquée",
+    "importModeTitle": "Comment payer les droits de douane et la TVA à l'importation",
+    "importModeDapLabel": "Les droits de douane et la TVA à l'importation sont payés au transporteur à la livraison. Ici, vous ne payez que le transport.",
+    "importModeDdpLabel": "Aucun frais à la livraison : nous payons les droits de douane et la TVA à l'importation. C'est plus cher.",
+    "importModeUkBelowThresholdNote": "Pour les envois au Royaume-Uni en dessous de 135 £ de marchandise, nous ne pouvons pas finaliser la commande en ligne (TVA britannique à percevoir au paiement). Écrivez-nous, nous trouverons une solution.",
+    "importModeUnavailableNote": "Pour cette destination, nous ne pouvons pas finaliser la commande en ligne : écrivez-nous, nous établirons le devis avant le paiement."
   },
   "grazie": {
     "title": "Commande reçue.",
@@ -255,7 +260,7 @@
         "title": "Gratuit au-dessus de {amount}€",
         "body": "Livraison gratuite sur la valeur des articles de la commande",
         "titleExtraEu": "Livraison calculée selon la destination",
-        "bodyExtraEu": "Droits de douane et TVA à l'importation inclus dans le prix de livraison"
+        "bodyExtraEu": "Droits de douane et TVA à l'importation : à la livraison ou inclus, à vous de choisir"
       }
     },
     "cards": {
@@ -299,7 +304,7 @@
   "privacy": {
     "meta": "Politique de confidentialité — The Foolish Butcher",
     "title": "Politique de confidentialité",
-    "lastUpdated": "Dernière mise à jour : mai 2025",
+    "lastUpdated": "Dernière mise à jour : décembre 2026",
     "dataController": "Responsable du traitement",
     "collectedData": "Données collectées",
     "collectedDataIntro": "Lors de l'achat, nous collectons :",
@@ -315,16 +320,17 @@
       "orderManagement": "Traitement et gestion des commandes",
       "shippingUpdates": "Communications sur l'état de l'expédition",
       "afterSales": "Assistance après-vente",
-      "taxCompliance": "Obligations fiscales et comptables"
+      "taxCompliance": "Obligations fiscales et comptables",
+      "marketing": "Mesure des campagnes publicitaires (pixel Meta), uniquement avec votre consentement"
     },
     "legalBasis": "Base légale",
-    "legalBasisText": "Le traitement est nécessaire à l'exécution du contrat de vente (art. 6.1.b RGPD) et au respect des obligations légales (art. 6.1.c RGPD).",
+    "legalBasisText": "Le traitement est nécessaire à l'exécution du contrat de vente (art. 6.1.b RGPD) et au respect des obligations légales (art. 6.1.c RGPD). La mesure des campagnes avec le pixel Meta repose uniquement sur votre consentement (art. 6.1.a RGPD) et peut être retirée à tout moment.",
     "retention": "Conservation",
     "retentionText": "Les données sont conservées le temps nécessaire au traitement de la commande et, pour les obligations fiscales, pendant 10 ans conformément à la législation italienne.",
     "dataSubjectRights": "Droits de la personne concernée",
     "dataSubjectRightsText": "En vertu du RGPD (art. 15–22), vous avez le droit d'accéder, de rectifier, d'effacer vos données, de vous opposer au traitement et de demander la portabilité. Écrivez à {email}.",
     "cookies": "Cookies",
-    "cookiesText": "Ce site n'utilise pas de cookies de profilage ou de suivi tiers. Seuls les cookies techniques nécessaires au fonctionnement du panier sont utilisés."
+    "cookiesText": "Ce site utilise des cookies techniques nécessaires au panier et à la session. Avec votre consentement, il utilise aussi le pixel Meta (Facebook et Instagram), qui nous indique quelles campagnes apportent des visites et des achats : ce sont les cookies « _fbp » et « _fbc » posés par le pixel, et votre choix est enregistré dans le cookie « foolish_consent ». Sans consentement, le pixel n'est pas chargé et aucun événement n'est envoyé à Meta. Vous pouvez accepter, refuser ou changer d'avis à tout moment via le lien « Cookies » en pied de page : à partir de ce moment nous n'envoyons plus d'événements, et le pixel ne se charge plus à la page suivante. Le site n'utilise aucun autre cookie de profilage tiers."
   },
   "account": {
     "meta": "Vos commandes — The Foolish Butcher",
@@ -391,7 +397,7 @@
       "italy": "Italie : {cost}€ · gratuite au-dessus de {amount}€",
       "europe": "Union européenne : {cost}€ · gratuite au-dessus de {amount}€",
       "maltaCyprus": "Malte : {malta}€ · Chypre : {cyprus}€ · gratuite au-dessus de {amount}€",
-      "extraEu": "Hors UE (Suisse, Norvège, Royaume-Uni, …) : livraison calculée au paiement, transport, dédouanement et TVA à l'importation inclus ; pour les destinations non encore chiffrables, la livraison est établie sur demande"
+      "extraEu": "Hors UE (Suisse, Norvège, Royaume-Uni, …) : livraison calculée au paiement. Vous choisissez le paiement des droits et de la TVA à l'importation : à la livraison auprès du transporteur (DAP) ou inclus dans le prix de livraison (DDP) ; pour les destinations non encore chiffrables, la livraison est établie sur demande"
     },
     "withdrawal": "5. Droit de rétractation",
     "withdrawalText1": "En vertu du D.Lgs. 206/2005, le consommateur a le droit de se rétracter du contrat dans un délai de 14 jours à compter de la réception du produit, sans avoir à fournir de motivation, à condition que le produit soit intact et non utilisé. Pour exercer la rétractation, écrivez à {email}.",
@@ -627,5 +633,179 @@
     "refundedOrders": "Commandes remboursées",
     "nextTier": "Prochain palier de commission à {threshold} de chiffre d'affaires éligible : il manque {missing}.",
     "footer": "Page privée, mise à jour en temps réel depuis le registre des ventes. Les chiffres n'incluent pas les commandes qui n'ont pas encore été payées."
+  },
+  "infinity": {
+    "meta": {
+      "title": "FOOLISH INFINITY — Kit modulable pour la pratique du tatouage",
+      "description": "Tu peux commencer sans savoir où le dessin s’arrêtera. Commence à tatouer sur une peau d’entraînement FOOLISH."
+    },
+    "hero": {
+      "artLabel": "De la peau d’entraînement au cadre Ogiva",
+      "posterAlt": "Une peau d’entraînement FOOLISH rosée, seule, en lumière rasante",
+      "finalAlt": "La même peau montée dans le cadre Ogiva graphite",
+      "finalCaption": "Avec le cadre Ogiva",
+      "cue": "Fais défiler pour voir la toile prendre forme",
+      "skip": "Aller à « Compose ta toile »",
+      "title": "Tu peux commencer sans savoir où le dessin s’arrêtera.",
+      "body": "Commence à tatouer sur une peau d’entraînement FOOLISH. Si ton dessin prend de l’ampleur, assemble une autre peau et continue."
+    },
+    "matter": {
+      "title": "La peau, de près.",
+      "body": "Le silicone est mat, avec un grain fin. Regarde la peau se plier entre les doigts, puis se remettre à plat quand on la relâche.",
+      "videoLabel": "Une main plie et détend la peau d’entraînement FOOLISH INFINITY",
+      "videoCaption": "Prise de vue réelle · 16 s · sans son",
+      "detail": "Retourne la peau pour voir comment elle s’assemble",
+      "skinSize": "Une peau d’entraînement mesure 15 × 15 cm, sur 6 mm d’épaisseur. Le format n’inclut pas les bords à assembler.",
+      "jointAlt": "Deux peaux FOOLISH avant l’assemblage par le bord",
+      "jointCaption": "Les peaux s’emboîtent par les bords."
+    },
+    "turn": {
+      "legend": "Recto et verso",
+      "front": "Recto",
+      "rear": "Verso",
+      "rearLogo": "Verso · Logo",
+      "frontIndex": "Recto",
+      "rearIndex": "Verso",
+      "frontAlt": "Recto de la peau synthétique rosée en lumière rasante, avec les bords à assembler",
+      "rearAlt": "Verso de la peau avec la marque FOOLISH gravée",
+      "buttonReady": "Revenir aux rendus",
+      "button3d": "Tourner en 3D",
+      "statusStill": "Vue fixe.",
+      "statusLoading": "Chargement de la peau en 3D…",
+      "statusLost": "3D interrompu. Recto et verso restent visibles dans les rendus.",
+      "statusHint": "Utilise Recto et Verso pour retourner la peau.",
+      "statusUnavailable": "3D indisponible ici. Le logo reste visible dans le rendu du verso."
+    },
+    "gallery": {
+      "title": "De la toile au mur.",
+      "imageAlt": "Visualisation de la galerie Infinity : dragon blackwork dans un cadre noir",
+      "caption": "Galerie Infinity · visualisation 3D",
+      "filmSummary": "Voir le film · 41 s",
+      "filmLabel": "Film de la galerie Infinity",
+      "filmNote": "La vidéo comporte une bande son. Aucune lecture automatique.",
+      "filmNoscript": "Ouvrir le film de la galerie Infinity"
+    },
+    "builder": {
+      "title": "Compose ta toile.",
+      "intro": "Choisis le nombre de peaux à assembler et la finition du cadre et des bases.",
+      "priceLink": "Voir tous les prix",
+      "legend": "Choisis le format et la finition",
+      "formatsLabel": "Format",
+      "finishLabel": "Finition du cadre et des bases",
+      "kitComplete": "Kit complet",
+      "priceUnavailable": "Prix indisponible",
+      "caption": "Les mesures concernent la toile sans cadre. La finition concerne le cadre et les bases, pas la peau. Au verso, les bases reprennent la finition du cadre. Les teintes des rendus sont indicatives : les échantillons physiques font foi.",
+      "renderAlt": "{cells} avec cadre Ogiva : {finish}",
+      "renderAltIndicative": "{cells} avec cadre Ogiva : {finish}, image indicative",
+      "canvasLabel": "Modèle 3D. Utilise les flèches pour faire tourner la vue",
+      "unavailable": "Indisponible",
+      "lowStock": "Derniers {count} exemplaires",
+      "lowStockNoQty": "Derniers exemplaires",
+      "available": "Disponible",
+      "addToCart": "Ajouter au panier",
+      "checkout": "Aller au paiement"
+    },
+    "prices": {
+      "title": "Prix des kits et des pièces de rechange",
+      "kits": "Kits complets",
+      "kitsNote": "Peaux d’entraînement avec base et un cadre Ogiva pour toute la toile.",
+      "kitsListLabel": "Prix des kits complets",
+      "parts": "Peau et pièces de rechange",
+      "partsNote": "La peau d’entraînement se vend avec sa base. La base seule est une pièce de rechange. Les fixations sont comprises dans le prix du côté Ogiva.",
+      "pending": "Pas encore en vente."
+    },
+    "parts": {
+      "selected": "Finition choisie : <strong>{finish}</strong> — pour le cadre et les bases. La peau garde sa couleur.",
+      "listLabel": "Peaux d’entraînement et pièces de rechange disponibles",
+      "addToCart": "Ajouter au panier",
+      "unavailable": "Indisponible",
+      "checkout": "Aller au paiement"
+    },
+    "kit": {
+      "summary": "Contenu du kit",
+      "body": "Chaque peau a une base de support. Les bases s’assemblent entre elles et un seul cadre entoure toute la toile.",
+      "sixLabel": "6 peaux · 3×2",
+      "sixDetail": "6 peaux d’entraînement, 6 bases, 10 côtés et 4 angles. Pour le montage : 20 cassettes, 20 goujons et 20 clés.",
+      "nineLabel": "9 peaux · 3×3",
+      "nineDetail": "9 peaux d’entraînement, 9 bases, 12 côtés et 4 angles. Pour le montage : 24 cassettes, 24 goujons et 24 clés."
+    },
+    "assembly": {
+      "summary": "Comment monter le cadre Ogiva",
+      "step1Title": "Compose le périmètre.",
+      "step1Body": "Quatre côtés et quatre angles s’assemblent pour le format 1×1.",
+      "step2Title": "Place la peau.",
+      "step2Body": "Fixe les cassettes d’appui avec les goujons. Insère la peau, puis les cassettes qui la retiennent et leurs goujons.",
+      "step3Title": "Ferme par l’arrière.",
+      "step3Body": "Insère la base par l’arrière et fais glisser les clés dans les guides.",
+      "caption": "La vidéo montre le montage d’une peau dans le cadre. La fixation murale n’est pas illustrée.",
+      "explodedAlt": "Cadre Ogiva 1×1 éclaté : côtés, angles, peau, cassettes, goujons et platine",
+      "videoSummary": "Voir le montage · 10 s",
+      "videoLabel": "Animation technique sans son du montage du cadre Ogiva 1×1",
+      "noscript": "Ouvrir la vidéo de montage"
+    },
+    "stage": {
+      "view3d": "Voir en 3D",
+      "loading3d": "Chargement 3D…",
+      "backToImages": "Revenir aux images",
+      "top": "Vue de dessus",
+      "orbit": "Trois quarts",
+      "rear": "Vue arrière",
+      "statusStill": "Vue fixe.",
+      "statusLoading": "Chargement du modèle…",
+      "statusDrag": "Fais glisser pour tourner le cadre.",
+      "statusLost": "3D interrompu. Les vues du produit restent disponibles.",
+      "statusUnavailable": "La 3D n’est pas disponible. Tu peux continuer avec les images."
+    },
+    "formats": {
+      "single": "1 peau · 15 × 15 cm",
+      "long": "3 peaux · 45 × 15 cm",
+      "square": "4 peaux · 30 × 30 cm",
+      "wide": "6 peaux · 45 × 30 cm",
+      "grid": "9 peaux · 45 × 45 cm"
+    },
+    "finishes": {
+      "avorio": "Blanc ivoire",
+      "grafite": "Noir mat",
+      "legno": "Bois clair"
+    },
+    "partItems": {
+      "skin": {
+        "label": "Peau d’entraînement avec base",
+        "detail": "Une peau avec sa base."
+      },
+      "base": {
+        "label": "Base de rechange",
+        "detail": "Pour une peau déjà utilisée."
+      },
+      "side": {
+        "label": "Côté Ogiva avec fixations",
+        "detail": "2 cassettes, 2 goujons et 2 clés inclus."
+      },
+      "corner": {
+        "label": "Angle Ogiva",
+        "detail": "Pour fermer le périmètre du cadre."
+      }
+    },
+    "delivery": {
+      "promiseItaly": "{productionDays} jours ouvrés de production + {transitDays} jours ouvrés estimés pour la livraison en Italie. La date exacte est calculée lors du paiement selon la destination.",
+      "promise": "{productionDays} jours ouvrés de production. La livraison est calculée lors du paiement, selon la destination."
+    },
+    "footer": "FOOLISH INFINITY · Kit toile modulable",
+    "teaser": {
+      "kicker": "FOOLISH INFINITY",
+      "titleStart": "Commence par une peau.",
+      "titleEnd": "Poursuis le dessin.",
+      "body": "Assemble plusieurs peaux et donne à ton tatouage la place qu’il lui faut.",
+      "cta": "Découvrir FOOLISH INFINITY",
+      "posterAlt": "Une peau FOOLISH INFINITY avec des bords à assembler"
+    }
+  },
+  "consent": {
+    "title": "Cookies",
+    "body": "Nous utilisons des cookies techniques pour le panier et, uniquement avec votre consentement, le pixel Meta pour mesurer nos campagnes. Vous pouvez changer d'avis à tout moment.",
+    "acceptAll": "Tout accepter",
+    "essentialOnly": "Essentiels uniquement",
+    "learnMore": "Politique de confidentialité",
+    "settings": "Cookies"
   }
 }

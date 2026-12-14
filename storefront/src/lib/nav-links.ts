@@ -17,12 +17,12 @@ export interface NavLink {
 }
 
 /**
- * «FOOLISH INFINITY» esiste solo nella landing italiana: `/en|de|fr|es/infinity`
- * rimandano a `/it/infinity` (redirect nel page.tsx della landing) e in futuro altre
- * lingue avranno una landing propria. Finche' quella landing non esiste, la voce entra
- * solo nel menu italiano: nessun link verso una pagina che non parla la lingua del menu.
+ * «FOOLISH INFINITY» ha una landing propria in ognuna delle cinque lingue
+ * (`/it|en|fr|es|de/infinity`): la voce entra nel menu di tutte, subito dopo PMU.
+ * La lista resta qui, fuori da `Nav.tsx`, perche' la regola «questa voce dove appare»
+ * deve essere verificabile senza montare il componente client.
  */
-export const INFINITY_NAV_LOCALE = 'it'
+export const INFINITY_NAV_LOCALES = ['it', 'en', 'fr', 'es', 'de'] as const
 
 /** Le vie storiche del menu: restano le prime due, nell'ordine in cui sono sempre state. */
 export const BASE_NAV_LINKS: readonly NavLink[] = [
@@ -38,12 +38,12 @@ export const INFINITY_NAV_LINK: NavLink = {
 }
 
 /**
- * Menu per la lingua corrente. In italiano INFINITY si inserisce subito dopo PMU, cosi'
- * Tattoo e PMU restano le prime due voci e Laboratorio mantiene la sua etichetta e il suo
- * comportamento; nelle altre lingue la lista resta identica a quella storica.
+ * Menu per la lingua corrente. In tutte le lingue INFINITY si inserisce subito dopo PMU,
+ * cosi' Tattoo e PMU restano le prime due voci e Laboratorio mantiene la sua etichetta e
+ * il suo comportamento.
  */
 export function navLinksFor(locale: string): NavLink[] {
   const links = [...BASE_NAV_LINKS]
-  if (locale !== INFINITY_NAV_LOCALE) return links
+  if (!INFINITY_NAV_LOCALES.includes(locale as (typeof INFINITY_NAV_LOCALES)[number])) return links
   return [links[0], links[1], INFINITY_NAV_LINK, ...links.slice(2)]
 }

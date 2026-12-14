@@ -83,7 +83,12 @@ async function OrderVerifier({ sessionId, locale }: { sessionId: string; locale:
 
   return (
     <>
-      <OrderCompletedTracker orderRef={orderRef} total={total} itemCount={items.length} />
+      <OrderCompletedTracker
+        orderRef={orderRef}
+        total={total}
+        itemCount={items.length}
+        itemQuantity={items.reduce((sum, item) => sum + item.quantity, 0)}
+      />
       <div className="rounded-lg p-5 mb-6 border text-left" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}>
         <div className="flex items-center gap-2 mb-3">
           <CheckCircle size={16} style={{ color: '#4caf50' }} />

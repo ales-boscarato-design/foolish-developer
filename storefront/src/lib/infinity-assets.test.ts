@@ -135,7 +135,9 @@ test('ogni render è un WebP 940×575 e la pagina ne usa uno per formato e finit
   assert.equal(page.includes('finish-pending'), false, 'il fallback testuale non serve più: ogni finitura ha un render')
   assert.equal(page.includes('Immagine della finitura non ancora disponibile'), false, 'fallback ancora in pagina')
   assert.equal(page.includes('non c’è ancora una ripresa'), false, 'nota vecchia sulla ripresa mancante')
-  assert.match(page, /Le tonalità dei render sono indicative/)
+  // Il testo della didascalia vive in `messages/it.json`: la pagina non lo ricopia.
+  const italian = JSON.parse(await readFile(join(STOREFRONT, 'messages', 'it.json'), 'utf8'))
+  assert.match(italian.infinity.builder.caption, /Le tonalità dei render sono indicative/)
 })
 
 test('la pagina non espone il rosso ossido', async () => {
@@ -148,9 +150,11 @@ test('la pagina offre solo le tre finiture di lancio, con il render dichiarato i
   const page = await route()
   assert.match(page, /INFINITY_FINISHES/)
   assert.equal(page.includes('INFINITY_COLORS'), false, 'le finiture non passano più dal vecchio elenco colori')
-  assert.match(page, /assetIndicative \? ', immagine indicativa'/)
+  assert.match(page, /t\('builder\.renderAltIndicative'/)
   assert.equal(page.match(/name="frame-color"/g)?.length, 1, 'un solo gruppo di radio per la finitura')
   assert.equal(Object.values(INFINITY_FINISHES).every(finish => finish.assetIndicative), true)
+  const italian = JSON.parse(await readFile(join(STOREFRONT, 'messages', 'it.json'), 'utf8'))
+  assert.match(italian.infinity.builder.renderAltIndicative, /immagine indicativa/)
 })
 
 test('campioni CSS e vista 3D usano gli stessi tre colori dei render', async () => {

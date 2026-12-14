@@ -12,11 +12,27 @@ import {
 import { freeShippingBadgeCopy, checkoutImportDutiesBadgeVisible } from '@/lib/free-shipping-badge'
 import { eurosToDisplayCents, formatEuro, formatEuroCents, formatMoneyCents } from '@/lib/money'
 import { extraEuDisplayedPriceCents } from '@/lib/landed-cost-price'
+import { purchasableModes, parseQuoteModes, type ImportMode, type ImportModeQuote } from '@/lib/import-mode'
 import { CheckCircle, XCircle, Loader2 } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { cmsImageUrl } from '@/lib/cms'
 import { deliveryEstimateAfterNetworkError, formatDeliveryDate } from '@/lib/delivery-estimate'
+import { getPromoBarPhase, isChristmasDeliveryWindow } from '@/lib/promo-bar'
+import { usePromoBarPhase } from '@/components/PromoBar'
+import { readMarketingConsentFromCookieString } from '@/lib/meta-consent'
+
+/**
+ * Le risposte che significano «questa destinazione non si vende»: nessun prezzo
+ * da mostrare, il cliente viene indirizzato ai contatti. Un guasto di rete o un
+ * 503 non stanno qui: li' si ricade sul prezzo prudenziale come prima.
+ */
+const BOOKING_BLOCK_CODES = new Set([
+  'uk_below_threshold',
+  'uk_rate_unavailable',
+  'extra_eu_no_import_mode',
+  'extra_eu_no_price_base',
+])
 
 // Postal code format per country
 const POSTAL_CODE_RE: Record<string, RegExp> = {
@@ -73,10 +89,13 @@ export default function CheckoutPage() {
 
   // Shipping
   const [country, setCountry] = useState('')
+  const [promoBarPhase, setPromoBarPhase] = useState<ReturnType<typeof getPromoBarPhase>>(null)
+  usePromoBarPhase(setPromoBarPhase)
+  const christmasDeliveryWindow = promoBarPhase === 'after-cutoff'
   // Destinazione + righe del carrello: e' l'identita' di un prezzo e di una
   // data. Si calcola qui perche' la stima si ricarica SOLO quando cambia.
   const cartLinesKey = JSON.stringify(items.map((item) => [item.sku, item.quantity, item.price]))
-  const deliveryKey = `${country}|${cartLinesKey}`
+  const deliveryKey = `${country}|${cartLinesKey}|${promoBarPhase ?? 'none'}`
 
   // Shipping form
   // `name` resta per i paesi che raccolgono un'unica stringa; per l'Italia la
@@ -144,6 +163,12 @@ export default function CheckoutPage() {
     if (!country || items.length === 0) return
     let cancelled = false
     const key = deliveryKey
+    const syncPromoPhaseIfChanged = () => {
+      const currentPhase = getPromoBarPhase(new Date())
+      if (currentPhase === promoBarPhase) return false
+      setPromoBarPhase(currentPhase)
+      return true
+    }
     // Una richiesta che non risponde mai non deve lasciare il cliente senza
     // uscita: dopo il timeout si passa dal percorso "nessuna data" e serve la
     // conferma esplicita, esattamente come per un errore di rete.
@@ -173,6 +198,7 @@ export default function CheckoutPage() {
         })
         const result = await response.json() as { deliveryEstimateDate?: string | null; productionDays?: number | null }
         if (cancelled) return
+        if (syncPromoPhaseIfChanged()) return
         const dateValid = result.deliveryEstimateDate === null || typeof result.deliveryEstimateDate === 'string'
         const productionValid = result.productionDays === null || typeof result.productionDays === 'number'
         if (response.ok && dateValid && productionValid) {
@@ -185,7 +211,7 @@ export default function CheckoutPage() {
           keepOrConfirm(null)
         }
       } catch {
-        if (!cancelled) keepOrConfirm(null)
+        if (!cancelled && !syncPromoPhaseIfChanged()) keepOrConfirm(null)
       } finally {
         clearTimeout(timeout)
       }
@@ -210,7 +236,20 @@ export default function CheckoutPage() {
     costCents: number
     verified: boolean
     token: string | null
+    /** Le due modalita' doganali dichiarate dal servizio (`null` = una sola opzione). */
+    modes: ImportModeQuote[] | null
+    /** Un gettone per modalita': ognuno congela il prezzo della PROPRIA modalita'. */
+    tokens: Partial<Record<ImportMode, string | null>>
   } | null>(null)
+
+  // Scelta del cliente fra DAP e DDP. Non e' un default: la selezione effettiva
+  // si DERIVA da cio' che il servizio dichiara acquistabile (sotto), e questo
+  // stato registra solo cio' che il cliente ha toccato. Cosi' un cambio di
+  // destinazione o un prezzo nuovo non lascia una scelta vecchia in piedi.
+  const [chosenImportMode, setChosenImportMode] = useState<ImportMode | null>(null)
+  // Destinazione che il negozio non vende (UK sotto £135, nessuna modalita'
+  // quotabile): nessun prezzo inventato, il cliente viene indirizzato ai contatti.
+  const [quoteBlock, setQuoteBlock] = useState<{ key: string; code: string } | null>(null)
 
   // Cart session capture for abandoned cart flow
   useEffect(() => {
@@ -276,14 +315,42 @@ export default function CheckoutPage() {
   // Un prezzo vale solo per il carrello e la destinazione che l'hanno prodotto:
   // un prezzo vecchio non si mostra su un carrello nuovo.
   const activeQuote = quotedShipping && quotedShipping.key === quoteKey ? quotedShipping : null
-  const displayShippingCostCents = extraEuDisplayedPriceCents({
-    countryCode: country,
-    goodsCents: Math.round(cartTotal * 100),
-    serverQuotedCents: activeQuote?.costCents ?? null,
-  })
+  // Destinazione che il negozio non vende (UK sotto £135, nessuna modalita'
+  // quotabile): la risposta e' 409 con un codice, e qui non si mostra nessun
+  // prezzo — il checkout rifiuterebbe comunque, e un prezzo a schermo su una
+  // destinazione che non si vende e' la promessa che il cliente scopre rotta
+  // davanti al corriere.
+  const activeBlock = quoteBlock && quoteBlock.key === quoteKey ? quoteBlock : null
+  // Le modalita' acquistabili dichiarate dal servizio. `activeQuote.modes` a
+  // `null` significa «il servizio non espone le due modalita'»: resta UNA sola
+  // opzione, con l'etichetta che quel prezzo descrive davvero (DDP).
+  const selectableModes = purchasableModes(activeQuote?.modes ?? null)
+  const singleMode: ImportMode | null = selectableModes.length === 1
+    ? selectableModes[0]!.mode
+    : activeQuote && activeQuote.modes === null ? 'ddp' : null
+  // La scelta effettiva: quella del cliente se e' ancora acquistabile, altrimenti
+  // la prima modalita' dichiarata. Non serve un effetto: si deriva.
+  const effectiveImportMode: ImportMode | null = selectableModes.length === 0
+    ? null
+    : chosenImportMode && selectableModes.some((block) => block.mode === chosenImportMode)
+      ? chosenImportMode
+      : selectableModes[0]!.mode
+  const selectedModeQuote = selectableModes.find((block) => block.mode === effectiveImportMode) ?? null
+  const displayShippingCostCents = activeBlock !== null
+    ? null
+    : selectedModeQuote?.priceCents ?? extraEuDisplayedPriceCents({
+        countryCode: country,
+        goodsCents: Math.round(cartTotal * 100),
+        serverQuotedCents: activeQuote?.costCents ?? null,
+      })
   const displayShippingCost = displayShippingCostCents !== null
     ? displayShippingCostCents / 100
     : shipping.cost
+  // Il prezzo comprende i dazi solo quando la modalita' addebitata e' DDP (o sul
+  // percorso storico a una sola opzione, il cui prezzo nasce da una base
+  // sdoganata). Li' una riga «i dazi li paghi alla consegna» sarebbe falsa.
+  const dutiesIncludedInPrice = selectedModeQuote?.mode === 'ddp'
+    || (activeQuote !== null && activeQuote.modes === null)
   const shippingPriceVerified = activeQuote?.verified === true
   const grandTotal = cartTotal + displayShippingCost - proDiscount
   const remaining = freeShippingByPromo ? 0 : freeShippingRemaining(cartTotal, country)
@@ -320,14 +387,39 @@ export default function CheckoutPage() {
         signal: controller.signal,
       })
         .then(async (res) => {
-          if (!res.ok) throw new Error(`quote ${res.status}`)
+          if (!res.ok) {
+            const payload = await res.json().catch(() => null) as { code?: unknown } | null
+            const code = typeof payload?.code === 'string' ? payload.code : `http_${res.status}`
+            // Le destinazioni che il negozio non vende (UK sotto £135, nessuna
+            // modalita' quotabile) arrivano con un codice: si mostrano come
+            // blocco, non come «prezzo assente».
+            if (BOOKING_BLOCK_CODES.has(code)) {
+              setQuoteBlock({ key: quoteKey, code })
+              setQuotedShipping(null)
+              return
+            }
+            throw new Error(`quote ${res.status}`)
+          }
           const data = await res.json()
           if (!Number.isSafeInteger(data?.costCents) || data.costCents <= 0) throw new Error('quote non valida')
+          const tokens: Partial<Record<ImportMode, string | null>> = {}
+          const rawTokens = data.quoteTokens
+          if (rawTokens && typeof rawTokens === 'object') {
+            for (const mode of ['dap', 'ddp'] as const) {
+              const value = (rawTokens as Record<string, unknown>)[mode]
+              if (typeof value === 'string') tokens[mode] = value
+            }
+          }
+          setQuoteBlock(null)
           setQuotedShipping({
             key: quoteKey,
             costCents: data.costCents,
             verified: data.verified === true,
             token: typeof data.quoteToken === 'string' ? data.quoteToken : null,
+            // Le modalita' dichiarate dal servizio, cosi' come sono: il browser
+            // non deduce e non ricalcola niente.
+            modes: parseQuoteModes(data),
+            tokens,
           })
         })
         .catch(() => {
@@ -363,11 +455,12 @@ export default function CheckoutPage() {
 
   const canPay =
     !loading &&
-    !!country && estimateResolved &&
-    activeEstimate?.needsConfirmation !== true &&
-    // Una stima nuova in attesa di conferma blocca il pagamento: si parte con
-    // quella che il cliente ha accettato, non con una data appena cambiata.
-    pendingForCart === null &&
+    !!country &&
+    (christmasDeliveryWindow || (estimateResolved && activeEstimate?.needsConfirmation !== true && pendingForCart === null)) &&
+    // Destinazione che il negozio non vende (UK sotto £135, nessuna modalita'
+    // quotabile): nessun pagamento, nemmeno se il resto del form e' completo.
+    activeBlock === null &&
+    (!isExtraEuDestination || !activeQuote || activeQuote.modes === null || effectiveImportMode !== null) &&
     !baseShipping.requiresQuote &&
     recipientNameComplete && !!form.email && !!form.address && !!form.city && !!form.postalCode &&
     !!form.phone && !phoneError && !provinceError &&
@@ -478,6 +571,13 @@ export default function CheckoutPage() {
 
   // ---- Payment ----
   const handlePayment = async () => {
+    const now = new Date()
+    const currentPromoBarPhase = getPromoBarPhase(now)
+    if (currentPromoBarPhase !== promoBarPhase) {
+      setPromoBarPhase(currentPromoBarPhase)
+      return
+    }
+    const christmasWindowAtSubmit = isChristmasDeliveryWindow(now)
     setLoading(true)
     try {
       const res = await fetch('/api/stripe/checkout', {
@@ -499,12 +599,22 @@ export default function CheckoutPage() {
           },
           fiscalCode: fiscalCode || undefined,
           billingAddress: billingDifferent ? billing : undefined,
+          // Consenso marketing del visitatore: il webhook lo legge dai metadata
+          // della sessione e manda la Conversions API solo se e' `true`. Un
+          // consenso che resta nel browser non e' verificabile dal server, e
+          // senza questo campo il Purchase server-side non partirebbe mai.
+          metaConsent: readMarketingConsentFromCookieString(document.cookie),
           promoCode: promoIsValidForCart ? promoCode : undefined,
           // Extra-UE: il gettone firmato dal server con il prezzo mostrato qui.
           // Il checkout non si fida di un prezzo mandato dal browser: o
           // riconosce il gettone di QUEL carrello, o risolve da capo.
-          quoteToken: activeQuote?.token ?? undefined,
-          deliveryEstimateDate: activeEstimateDate ?? undefined,
+          quoteToken: (effectiveImportMode ? activeQuote?.tokens[effectiveImportMode] : null)
+            ?? activeQuote?.token
+            ?? undefined,
+          // Modalita' doganale scelta: il server la richiede e la persiste, e
+          // senza di essa un ordine extra-UE non si crea (nessun default).
+          importMode: effectiveImportMode ?? undefined,
+          deliveryEstimateDate: christmasWindowAtSubmit ? undefined : activeEstimateDate ?? undefined,
           discountAmount: proDiscount > 0 ? proDiscount : undefined,
           discountLabel: promoType === 'percent_pro' && promoData?.discountPercent
             ? `Sconto Foolish Pro ${promoData.discountPercent}%`
@@ -523,6 +633,13 @@ export default function CheckoutPage() {
       } else if (res.status === 409 && (data.error === 'delivery_estimate_changed' || data.error === 'delivery_estimate_unavailable') && (data.deliveryEstimateDate === null || typeof data.deliveryEstimateDate === 'string') && (data.productionDays === null || typeof data.productionDays === 'number')) {
         // Il server ha ricalcolato: il valore che restituisce e' l'autorita'.
         // Non e' una sostituzione silenziosa — il cliente lo legge qui sotto.
+        const nowAtResponse = new Date()
+        const phaseAtResponse = getPromoBarPhase(nowAtResponse)
+        if (phaseAtResponse !== promoBarPhase) {
+          setPromoBarPhase(phaseAtResponse)
+          return
+        }
+        const christmasWindowAtResponse = isChristmasDeliveryWindow(nowAtResponse)
         setEstimateState({
           shown: {
             key: deliveryKey,
@@ -532,7 +649,7 @@ export default function CheckoutPage() {
           },
           pending: null,
         })
-        if (data.deliveryEstimateDate === null) {
+        if (christmasWindowAtResponse || data.deliveryEstimateDate === null) {
           alert(t('deliveryEstimateUnavailable'))
         } else {
           alert(t('deliveryEstimate', {
@@ -670,7 +787,7 @@ export default function CheckoutPage() {
           )}
 
           {/* Cart items */}
-          {estimateResolved && (
+          {estimateResolved && !christmasDeliveryWindow && (
             <div className="mb-4 rounded-lg border px-4 py-3 text-sm" style={{ borderColor: 'var(--accent)', color: 'var(--foreground)' }}>
               {activeEstimateDate ? <>
                 <p className="font-medium">
@@ -707,7 +824,7 @@ export default function CheckoutPage() {
           )}
           {/* Una stima nuova non prende il posto di quella gia' mostrata se non
               con un clic: fino ad allora il pagamento resta disabilitato. */}
-          {pendingForCart && (
+          {pendingForCart && !christmasDeliveryWindow && (
             <div className="mb-4 rounded-lg border px-4 py-3 text-sm" style={{ borderColor: 'var(--accent)', color: 'var(--foreground)' }}>
               <p className="font-medium">
                 {pendingForCart.date
@@ -1111,13 +1228,56 @@ export default function CheckoutPage() {
                       importo qui sarebbe il prezzo di una destinazione inventata. */}
                   {!country
                     ? '—'
+                    : activeBlock
+                    ? t('shippingQuoteRequired')
                     : baseShipping.requiresQuote
                     ? t('shippingQuoteRequired')
                     : shipping.isFree ? t('labelFree') : formatEuroCents(locale, shippingDisplayCents)}
                 </span>
               </div>
 
-              {showImportDutiesBadge && (
+              {/* Scelta DAP / DDP: due modalita' dichiarate dal servizio, con il
+                  prezzo di ciascuna. Il cliente sceglie QUI, e la scelta viaggia
+                  con l'ordine (`import_mode`) fino alla pratica di spedizione.
+                  Con una sola modalita' acquistabile non c'e' niente da
+                  scegliere: resta la sua etichetta, che dice chi paga i dazi. */}
+              {isExtraEuDestination && !activeBlock && (selectableModes.length > 0 || singleMode !== null) && (
+                <div className="pb-2 space-y-2">
+                  <p className="text-xs font-medium" style={{ color: 'var(--foreground)' }}>{t('importModeTitle')}</p>
+                  {selectableModes.length > 1 && selectableModes.map((block) => (
+                    <label key={block.mode} className="flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="import-mode"
+                        value={block.mode}
+                        checked={effectiveImportMode === block.mode}
+                        onChange={() => setChosenImportMode(block.mode)}
+                        className="mt-1"
+                      />
+                      <span className="text-xs" style={{ color: 'var(--muted-fg)' }}>
+                        {t(block.mode === 'dap' ? 'importModeDapLabel' : 'importModeDdpLabel')}
+                        {' '}
+                        <span className="text-mono" style={{ color: 'var(--foreground)' }}>
+                          {formatEuroCents(locale, block.priceCents ?? 0)}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                  {singleMode !== null && (
+                    <p className="text-xs" style={{ color: 'var(--muted-fg)' }}>
+                      {t(singleMode === 'dap' ? 'importModeDapLabel' : 'importModeDdpLabel')}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {activeBlock && (
+                <p className="text-xs pb-2" style={{ color: 'var(--foreground)' }}>
+                  {t(activeBlock.code === 'uk_below_threshold' ? 'importModeUkBelowThresholdNote' : 'importModeUnavailableNote')}
+                </p>
+              )}
+
+              {showImportDutiesBadge && !dutiesIncludedInPrice && (
                 <>
                   <p className="text-xs font-medium pb-1" style={{ color: 'var(--foreground)' }}>
                     {tFreeShippingBadge(freeShippingBadge.titleKey)}

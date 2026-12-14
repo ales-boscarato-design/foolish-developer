@@ -1,8 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
 import type { Metadata } from 'next'
-import { notFound, redirect } from 'next/navigation'
+import { notFound } from 'next/navigation'
+import { getTranslations } from 'next-intl/server'
 import { getProductBySlug } from '@/lib/cms'
-import { INFINITY_DEFAULT_FINISH_ID, INFINITY_FINISHES, INFINITY_FORMATS, infinityDeliveryPromise, infinityFormatPrice, infinityParts, infinityPriceList } from '@/lib/infinity-kit'
+import { INFINITY_DEFAULT_FINISH_ID, INFINITY_FINISHES, INFINITY_FORMATS, infinityDeliveryDays, infinityFormatPrice, infinityParts, infinityPriceList } from '@/lib/infinity-kit'
 import { formatMoneyCents } from '@/lib/money'
 import { AssemblyPlayer } from './AssemblyPlayer'
 import { FilmPlayer } from './FilmPlayer'
@@ -19,71 +20,98 @@ import './editorial.css'
 
 export const dynamic = 'force-dynamic'
 const BASE = 'https://thefoolishbutcher.com'
+const LOCALES = ['it', 'en', 'fr', 'es', 'de'] as const
+/** Open Graph vuole lingua_TERRITORIO; il resto del sito passa il locale nudo. */
+const OG_LOCALES: Record<string, string> = { it: 'it_IT', en: 'en_US', fr: 'fr_FR', es: 'es_ES', de: 'de_DE' }
 
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: 'FOOLISH INFINITY — Kit tela componibile', description: 'Puoi iniziare senza sapere dove finirà il disegno. Comincia a tatuare su una pelle FOOLISH.', alternates: { canonical: `${BASE}/it/infinity` } }
+/**
+ * Ogni lingua ha la sua landing con canonical proprio e hreflang reciproci: il testo
+ * editoriale vive in `messages/<locale>.json` sotto `infinity`, non in questo file.
+ */
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await params
+  const t = await getTranslations({ locale, namespace: 'infinity.meta' })
+  const languages = Object.fromEntries(LOCALES.map(item => [item, `${BASE}/${item}/infinity`]))
+  return {
+    title: t('title'),
+    description: t('description'),
+    alternates: {
+      canonical: `${BASE}/${locale}/infinity`,
+      languages: { ...languages, 'x-default': `${BASE}/it/infinity` },
+    },
+    openGraph: {
+      type: 'website',
+      siteName: 'The Foolish Butcher',
+      url: `${BASE}/${locale}/infinity`,
+      locale: OG_LOCALES[locale] ?? locale,
+      title: t('title'),
+      description: t('description'),
+      images: [{ url: '/infinity/sala.webp', width: 980, height: 1009, alt: t('title') }],
+    },
+  }
 }
 
 export default async function InfinityPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params
-  if (locale !== 'it') redirect('/it/infinity')
+  const t = await getTranslations({ locale, namespace: 'infinity' })
   const product = await getProductBySlug('foolish-infinity', locale)
   if (!product || product.unlisted || product.active === false) notFound()
 
   const A = '/infinity'
-  const forms = Object.values(INFINITY_FORMATS).map(form => ({ ...form, price: infinityFormatPrice(product, form.id) }))
+  const money = (cents: number) => `${formatMoneyCents(locale, cents)}€`
+  const forms = Object.values(INFINITY_FORMATS).map(form => ({ ...form, note: t(`formats.${form.id}`), price: infinityFormatPrice(product, form.id) }))
   const priceList = infinityPriceList(product)
   const parts = infinityParts(product)
-  const deliveryPromise = infinityDeliveryPromise(product)
-  const finishes = Object.values(INFINITY_FINISHES)
+  const delivery = infinityDeliveryDays(product)
+  const finishes = Object.values(INFINITY_FINISHES).map(finish => ({ ...finish, label: t(`finishes.${finish.id}`) }))
   return <><div className="infinity-page">
     <main>
       <section className="scroll-hero" aria-labelledby="title"><div className="scroll-hero-sticky">
-        <div className="scroll-hero-art" role="group" aria-label="Dalla pelle alla cornice Ogiva"><div className="scroll-hero-visual"><img className="scroll-hero-poster" src={`${A}/hero-pelle.webp`} width={1000} height={840} fetchPriority="high" alt="Pelle FOOLISH rosata da sola, in luce radente" /><HeroScroll /></div><figure className="scroll-hero-final"><img src={`${A}/hero-quadro.webp`} width={960} height={720} loading="lazy" alt="La stessa pelle montata nella cornice Ogiva grafite" /><figcaption>Con cornice Ogiva</figcaption></figure></div>
-        <div className="scroll-hero-controls"><span className="scroll-cue" aria-hidden="true">Scorri per vedere come prende forma</span><a className="cta scroll-hero-skip" href="#componi">Vai a «Componi la tua tela»</a></div>
+        <div className="scroll-hero-art" role="group" aria-label={t('hero.artLabel')}><div className="scroll-hero-visual"><img className="scroll-hero-poster" src={`${A}/hero-pelle.webp`} width={1000} height={840} fetchPriority="high" alt={t('hero.posterAlt')} /><HeroScroll /></div><figure className="scroll-hero-final"><img src={`${A}/hero-quadro.webp`} width={960} height={720} loading="lazy" alt={t('hero.finalAlt')} /><figcaption>{t('hero.finalCaption')}</figcaption></figure></div>
+        <div className="scroll-hero-controls"><span className="scroll-cue" aria-hidden="true">{t('hero.cue')}</span><a className="cta scroll-hero-skip" href="#componi">{t('hero.skip')}</a></div>
       </div></section>
       <div className="chapter scroll-hero-copy editorial-pause">
         <p className="infinity-signature">
           <svg aria-hidden="true" viewBox="0 0 32 16" fill="none"><path d="M16 8c-3-3.5-5-5.5-8-5.5a5.5 5.5 0 0 0 0 11c3 0 5-2 8-5.5s5-5.5 8-5.5a5.5 5.5 0 0 1 0 11c-3 0-5-2-8-5.5Z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
           <span>INFINITY</span>
         </p>
-        <h1 id="title">Puoi iniziare senza sapere dove finirà il disegno.</h1>
-        <p>Comincia a tatuare su una pelle FOOLISH. Quando il disegno chiede spazio, unisci un’altra pelle e continua.</p>
+        <h1 id="title">{t('hero.title')}</h1>
+        <p>{t('hero.body')}</p>
       </div>
-      <section className="chapter skin-studio" aria-labelledby="gesto"><div className="skin-lead"><div className="skin-description"><h2 id="gesto">La pelle, da vicino.</h2><p className="intro">Il silicone è opaco e ha una grana fine. Guarda come la pelle si piega tra le dita e come si distende quando la mano la lascia.</p></div><figure className="skin-matter"><video controls playsInline preload="none" width={720} height={1280} poster={`${A}/pelle-dal-vivo-v1.webp`} aria-label="Una mano piega e distende la pelle FOOLISH INFINITY" aria-describedby="skin-matter-note"><source src={`${A}/pelle-dal-vivo-v1.mp4`} type="video/mp4"/></video><figcaption id="skin-matter-note">Ripresa reale · 16 s · senza audio</figcaption></figure></div><details className="editorial-disclosure skin-details"><summary>Gira la pelle, guarda come si unisce</summary><div className="skin-inspection"><SkinTurn/><figure className="skin-joint"><img loading="lazy" src={`${A}/incastro.webp`} width={900} height={506} alt="Due pelli FOOLISH prima di unirsi lungo il bordo"/><figcaption>Le pelli si uniscono lungo il bordo.</figcaption></figure></div><p className="caption">Una pelle misura 15 × 15 cm, con 6 mm di spessore. Il formato non include le sporgenze dei bordi.</p></details></section>
-      <section className="chapter film gallery-chapter" aria-labelledby="sala-title"><h2 id="sala-title">Dalla tela alla parete.</h2><figure className="scroll-gallery"><img src={`${A}/sala.webp`} srcSet={`${A}/sala-mobile.webp 560w, ${A}/sala.webp 980w`} sizes="(min-width: 1025px) and (min-height: 650px) min(960px, 76svh), min(960px, calc(100vw - 24px))" width={980} height={1009} loading="lazy" alt="Visualizzazione della Sala Infinity: drago blackwork in una cornice nera"/><figcaption>Sala Infinity · ambientazione 3D</figcaption></figure><FilmPlayer/><noscript><a className="gallery-film-link" href={`${A}/sala-infinity.mp4`}>Apri il film della Sala Infinity</a></noscript></section>
-      <section className="chapter" id="componi" aria-labelledby="studio" tabIndex={-1}><h2 id="studio">Componi la tua tela.</h2><p className="intro">Scegli quante pelli unire e la finitura di cornice e basi. <a className="infinity-price-link" href="#prezzi">Vedi tutti i prezzi</a></p>
-        <fieldset id="sizes"><legend className="builder-legend">Scegli il formato e la finitura</legend>
+      <section className="chapter skin-studio" aria-labelledby="gesto"><div className="skin-lead"><div className="skin-description"><h2 id="gesto">{t('matter.title')}</h2><p className="intro">{t('matter.body')}</p></div><figure className="skin-matter"><video controls playsInline preload="none" width={720} height={1280} poster={`${A}/pelle-dal-vivo-v1.webp`} aria-label={t('matter.videoLabel')} aria-describedby="skin-matter-note"><source src={`${A}/pelle-dal-vivo-v1.mp4`} type="video/mp4"/></video><figcaption id="skin-matter-note">{t('matter.videoCaption')}</figcaption></figure></div><details className="editorial-disclosure skin-details"><summary>{t('matter.detail')}</summary><div className="skin-inspection"><SkinTurn/><figure className="skin-joint"><img loading="lazy" src={`${A}/incastro.webp`} width={900} height={506} alt={t('matter.jointAlt')}/><figcaption>{t('matter.jointCaption')}</figcaption></figure></div><p className="caption">{t('matter.skinSize')}</p></details></section>
+      <section className="chapter film gallery-chapter" aria-labelledby="sala-title"><h2 id="sala-title">{t('gallery.title')}</h2><figure className="scroll-gallery"><img src={`${A}/sala.webp`} srcSet={`${A}/sala-mobile.webp 560w, ${A}/sala.webp 980w`} sizes="(min-width: 1025px) and (min-height: 650px) min(960px, 76svh), min(960px, calc(100vw - 24px))" width={980} height={1009} loading="lazy" alt={t('gallery.imageAlt')}/><figcaption>{t('gallery.caption')}</figcaption></figure><FilmPlayer/><noscript><a className="gallery-film-link" href={`${A}/sala-infinity.mp4`}>{t('gallery.filmNoscript')}</a></noscript></section>
+      <section className="chapter" id="componi" aria-labelledby="studio" tabIndex={-1}><h2 id="studio">{t('builder.title')}</h2><p className="intro">{t('builder.intro')} <a className="infinity-price-link" href="#prezzi">{t('builder.priceLink')}</a></p>
+        <fieldset id="sizes"><legend className="builder-legend">{t('builder.legend')}</legend>
           <input type="radio" name="layout" value="1,1" id="single" aria-describedby="kit-price-single" defaultChecked/><input type="radio" name="layout" value="3,1" id="long" aria-describedby="kit-price-long"/><input type="radio" name="layout" value="2,2" id="square" aria-describedby="kit-price-square"/><input type="radio" name="layout" value="3,2" id="wide" aria-describedby="kit-price-wide"/><input type="radio" name="layout" value="3,3" id="grid" aria-describedby="kit-price-grid"/>
           {finishes.map(finish => <input key={finish.id} type="radio" name="frame-color" id={`frame-${finish.id}`} value={finish.id} defaultChecked={finish.id === INFINITY_DEFAULT_FINISH_ID}/>)}
-          <div className="options builder-formats" role="group" aria-labelledby="formats-label"><span id="formats-label" className="builder-control-title">Formato</span>{forms.map(form => <label key={form.id} htmlFor={form.id}><b>{form.cells}</b><span>{form.note.split(' · ')[0]}</span></label>)}</div>
-          <div className="frame-colors" role="group" aria-labelledby="frame-color-label"><span id="frame-color-label">Finitura di cornice e basi</span>{finishes.map(finish => <label key={finish.id} className={`swatch-${finish.id}`} htmlFor={`frame-${finish.id}`}><i aria-hidden="true"/>{finish.label}</label>)}</div>
-          <div className="stage" id="stage" data-mode="static">{forms.map(form => <figure key={form.id} className={`p-${form.id}`}>{finishes.map(finish => <img key={finish.id} className={`frame-render frame-${finish.id}`} loading="lazy" src={`${A}/${form.imageBase}-${finish.assetColor}.webp`} width={940} height={575} alt={`${form.cells} con cornice Ogiva: ${finish.label.toLowerCase()}${finish.assetIndicative ? ', immagine indicativa' : ''}`}/>)}<figcaption className="kit-caption"><span>{form.note}</span><span className="kit-price" id={`kit-price-${form.id}`}>Kit completo <strong>{form.price.consistent && form.price.priceCents !== null ? `${formatMoneyCents('it', form.price.priceCents)}€` : 'Prezzo non disponibile'}</strong></span></figcaption></figure>)}<div id="canvas" hidden tabIndex={0} aria-label="Modello 3D. Usa le frecce per ruotare la vista"/></div>
+          <div className="options builder-formats" role="group" aria-labelledby="formats-label"><span id="formats-label" className="builder-control-title">{t('builder.formatsLabel')}</span>{forms.map(form => <label key={form.id} htmlFor={form.id}><b>{form.cells}</b><span>{form.note.split(' · ')[0]}</span></label>)}</div>
+          <div className="frame-colors" role="group" aria-labelledby="frame-color-label"><span id="frame-color-label">{t('builder.finishLabel')}</span>{finishes.map(finish => <label key={finish.id} className={`swatch-${finish.id}`} htmlFor={`frame-${finish.id}`}><i aria-hidden="true"/>{finish.label}</label>)}</div>
+          <div className="stage" id="stage" data-mode="static">{forms.map(form => <figure key={form.id} className={`p-${form.id}`}>{finishes.map(finish => <img key={finish.id} className={`frame-render frame-${finish.id}`} loading="lazy" src={`${A}/${form.imageBase}-${finish.assetColor}.webp`} width={940} height={575} alt={finish.assetIndicative ? t('builder.renderAltIndicative', { cells: form.cells, finish: finish.label }) : t('builder.renderAlt', { cells: form.cells, finish: finish.label })}/>)}<figcaption className="kit-caption"><span>{form.note}</span><span className="kit-price" id={`kit-price-${form.id}`}>{t('builder.kitComplete')} <strong>{form.price.consistent && form.price.priceCents !== null ? money(form.price.priceCents) : t('builder.priceUnavailable')}</strong></span></figcaption></figure>)}<div id="canvas" hidden tabIndex={0} aria-label={t('builder.canvasLabel')}/></div>
           <Stage3D/><InfinityConfigurator product={product} locale={locale}/>
-        </fieldset><p className="caption">Le misure si riferiscono alla tela senza cornice. La finitura riguarda la cornice e le basi, non la pelle. Sul retro, le basi riprendono la finitura della cornice. Le tonalità dei render sono indicative: fanno fede i campioni fisici.</p>
-        {deliveryPromise && <p className="infinity-delivery-promise">{deliveryPromise}</p>}
+        </fieldset><p className="caption">{t('builder.caption')}</p>
+        {delivery && <p className="infinity-delivery-promise">{t(locale === 'it' ? 'delivery.promiseItaly' : 'delivery.promise', { productionDays: delivery.productionDays, transitDays: delivery.transitDays })}</p>}
         <section className="infinity-price-list" id="prezzi" aria-labelledby="prezzi-titolo" tabIndex={-1}>
-          <h3 id="prezzi-titolo">Prezzi, dai kit ai ricambi</h3>
+          <h3 id="prezzi-titolo">{t('prices.title')}</h3>
           <div className="infinity-price-columns">
             <div>
-              <h4>Kit completi</h4>
-              <p>Pelli con base e una cornice Ogiva per tutta la tela.</p>
-              <dl aria-label="Prezzi dei kit completi">
-                {priceList.map(row => <div key={row.id}><dt>{row.label}</dt><dd>{row.priceCents === null ? 'Prezzo non disponibile' : `${formatMoneyCents('it', row.priceCents)}€`}</dd></div>)}
+              <h4>{t('prices.kits')}</h4>
+              <p>{t('prices.kitsNote')}</p>
+              <dl aria-label={t('prices.kitsListLabel')}>
+                {priceList.map(row => <div key={row.id}><dt>{t(`formats.${row.id}`)}</dt><dd>{row.priceCents === null ? t('builder.priceUnavailable') : money(row.priceCents)}</dd></div>)}
               </dl>
             </div>
             <div>
-              <h4>Pelle e ricambi</h4>
-              <p>La pelle si vende con la sua base. La base sfusa è un ricambio. I fissaggi sono compresi nel prezzo del lato Ogiva.</p>
+              <h4>{t('prices.parts')}</h4>
+              <p>{t('prices.partsNote')}</p>
               {parts.length
                 ? <InfinityParts product={product} parts={parts} locale={locale} />
-                : <p className="infinity-price-pending">Non ancora in vendita.</p>}
+                : <p className="infinity-price-pending">{t('prices.pending')}</p>}
             </div>
           </div>
         </section>
-        <details className="kit-contents"><summary>Cosa trovi nel kit</summary><p>Ogni pelle ha una base di supporto. Le basi si uniscono tra loro e una sola cornice circonda tutta la tela.</p><dl><div><dt>6 pelli · 3×2</dt><dd>6 pelli, 6 basi, 10 lati e 4 angoli. Per il montaggio: 20 cassette, 20 perni e 20 chiavi.</dd></div><div><dt>9 pelli · 3×3</dt><dd>9 pelli, 9 basi, 12 lati e 4 angoli. Per il montaggio: 24 cassette, 24 perni e 24 chiavi.</dd></div></dl></details>
-        <details className="editorial-disclosure assembly-details" id="montaggio"><summary>Come si monta la cornice Ogiva</summary><div className="ogiva-assembly"><div><ol><li><b>Componi il perimetro.</b> Quattro lati e quattro angoli si uniscono per il formato 1×1.</li><li><b>Posiziona la pelle.</b> Fissa le cassette di appoggio con i perni. Inserisci la pelle, poi le cassette che la trattengono e i relativi perni.</li><li><b>Chiudi dal retro.</b> Inserisci la base da dietro e fai scorrere le chiavi nelle guide.</li></ol><AssemblyPlayer/><p className="caption">Il video mostra come montare una pelle nella cornice. Il fissaggio a parete non è illustrato.</p></div><figure><img src={`${A}/ogiva-esploso.webp`} loading="lazy" width={980} height={551} alt="Cornice Ogiva 1×1 in esploso: lati, angoli, pelle, cassette, perni e basetta"/></figure></div></details>
+        <details className="kit-contents"><summary>{t('kit.summary')}</summary><p>{t('kit.body')}</p><dl><div><dt>{t('kit.sixLabel')}</dt><dd>{t('kit.sixDetail')}</dd></div><div><dt>{t('kit.nineLabel')}</dt><dd>{t('kit.nineDetail')}</dd></div></dl></details>
+        <details className="editorial-disclosure assembly-details" id="montaggio"><summary>{t('assembly.summary')}</summary><div className="ogiva-assembly"><div><ol><li><b>{t('assembly.step1Title')}</b> {t('assembly.step1Body')}</li><li><b>{t('assembly.step2Title')}</b> {t('assembly.step2Body')}</li><li><b>{t('assembly.step3Title')}</b> {t('assembly.step3Body')}</li></ol><AssemblyPlayer/><p className="caption">{t('assembly.caption')}</p></div><figure><img src={`${A}/ogiva-esploso.webp`} loading="lazy" width={980} height={551} alt={t('assembly.explodedAlt')}/></figure></div></details>
       </section>
-    </main><footer className="infinity-footer">FOOLISH INFINITY · Kit tela componibile</footer>
+    </main><footer className="infinity-footer">{t('footer')}</footer>
   </div></>
 }

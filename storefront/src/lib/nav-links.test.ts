@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
-import { BASE_NAV_LINKS, INFINITY_NAV_LINK, navLinksFor } from './nav-links'
+import { BASE_NAV_LINKS, INFINITY_NAV_LINK, INFINITY_NAV_LOCALES, navLinksFor } from './nav-links'
 
 const LOCALES = ['it', 'en', 'fr', 'es', 'de'] as const
 
@@ -16,22 +16,22 @@ const sourceOf = (relPath: string) => readFileSync(new URL(`../../${relPath}`, i
 // A. Dove appare la voce
 // ---------------------------------------------------------------------------
 
-test('italiano: una sola voce FOOLISH INFINITY, verso /infinity, dopo Tattoo e PMU', () => {
-  const links = navLinksFor('it')
-  const infinity = links.filter((l) => l.href === '/infinity')
-  assert.equal(infinity.length, 1, 'la voce INFINITY deve comparire una volta sola')
-  assert.equal(infinity[0].labelKey, 'infinity')
-  assert.equal(infinity[0].accent, false, 'INFINITY non usa il colore riservato a Premium')
-  assert.equal(links[0].href, '/tattoo', 'Tattoo resta la prima voce')
-  assert.equal(links[1].href, '/pmu', 'PMU resta la seconda voce')
-  assert.equal(links[2].href, '/infinity')
+test('ogni lingua: una sola voce FOOLISH INFINITY, verso /infinity, dopo Tattoo e PMU', () => {
+  for (const locale of LOCALES) {
+    const links = navLinksFor(locale)
+    const infinity = links.filter((l) => l.href === '/infinity')
+    assert.equal(infinity.length, 1, `${locale}: la voce INFINITY deve comparire una volta sola`)
+    assert.equal(infinity[0].labelKey, 'infinity')
+    assert.equal(infinity[0].accent, false, 'INFINITY non usa il colore riservato a Premium')
+    assert.equal(links[0].href, '/tattoo', 'Tattoo resta la prima voce')
+    assert.equal(links[1].href, '/pmu', 'PMU resta la seconda voce')
+    assert.equal(links[2].href, '/infinity', `${locale}: INFINITY subito dopo PMU`)
+  }
 })
 
-test('altre lingue: nessuna voce INFINITY, menu identico a quello storico', () => {
-  for (const locale of LOCALES.filter((l) => l !== 'it')) {
-    const hrefs = navLinksFor(locale).map((l) => l.href)
-    assert.deepEqual(hrefs, BASE_NAV_LINKS.map((l) => l.href), `${locale} non deve cambiare menu`)
-    assert.ok(!hrefs.includes('/infinity'), `${locale} non deve linkare una landing che non esiste`)
+test('la landing ha una pagina per lingua: nessun locale rimandato all’italiano', () => {
+  for (const locale of LOCALES) {
+    assert.ok(INFINITY_NAV_LOCALES.includes(locale), `${locale}: manca la landing Infinity`)
   }
 })
 
@@ -64,13 +64,16 @@ test('le voci storiche conservano href, etichetta e ordine in tutte le lingue', 
 // B. La destinazione esiste davvero
 // ---------------------------------------------------------------------------
 
-test('la rotta /infinity esiste nello storefront e si ferma in italiano', () => {
+test('la rotta /infinity è autonoma in tutte e cinque le lingue, senza redirect all’italiano', () => {
   const pagePath = 'src/app/[locale]/infinity/page.tsx'
   assert.ok(existsSync(new URL(`../../${pagePath}`, import.meta.url)), 'manca la pagina della landing INFINITY')
   const page = sourceOf(pagePath)
-  // La landing redirige le altre lingue su /it: e' il motivo per cui la voce e' solo italiana.
-  assert.match(page, /locale !== 'it'/)
-  assert.match(page, /redirect\('\/it\/infinity'\)/)
+  assert.equal(page.includes("redirect('/it/infinity')"), false, 'la landing non rimanda più a /it/infinity')
+  assert.equal(/\bredirect\b/.test(page), false, 'nessun redirect fra i locali')
+  // Canonical e hreflang si compongono dalla lingua richiesta.
+  assert.match(page, /canonical: `\$\{BASE\}\/\$\{locale\}\/infinity`/)
+  assert.match(page, /languages: \{ \.\.\.languages, 'x-default'/)
+  assert.match(page, /LOCALES\.map\(item => \[item, `\$\{BASE\}\/\$\{item\}\/infinity`\]\)/)
 })
 
 // ---------------------------------------------------------------------------

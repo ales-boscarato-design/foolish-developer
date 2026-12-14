@@ -28,9 +28,11 @@ import {
   shippingRequiresQuote,
 } from '@/lib/shipping'
 import {
-  resolveExtraEuShipping,
-  type ExtraEuShippingResolution,
+  resolveExtraEuShippingOutcome,
+  type ExtraEuShippingOutcome,
+  type ResolveExtraEuShippingArgs,
 } from '@/lib/landed-cost'
+import { checkUkImportRule, parseImportMode, ukGbpPerEurRate } from '@/lib/import-mode'
 import {
   buildCarrierShippingMetadata,
   buildExtraEuShippingMetadata,
@@ -43,6 +45,12 @@ export type ReorderCode =
   | 'righe_non_disponibili'
   | 'prezzo_cambiato'
   | 'spedizione_da_quotare'
+  /** L'ordine originale non dichiara una modalita' doganale riproponibile. */
+  | 'modalita_doganale_mancante'
+  /** Regno Unito sotto £135 di merce: regola fiscale, non si vende online. */
+  | 'uk_sotto_soglia_merce'
+  /** Manca il cambio dichiarato per la soglia UK: senza tasso non si vende. */
+  | 'uk_rate_unavailable'
   | 'ordine_troppo_grande'
   | 'catalogo_non_disponibile'
   | 'dati_ordine_non_validi'
@@ -64,14 +72,7 @@ export type ReorderPlan =
       rows?: ReorderPriceRow[]
     }
 
-type ExtraEuArgs = {
-  countryCode: string
-  goodsCents: number
-  destination: { zip?: string; city?: string }
-  items: Array<{ sku: string; quantity: number }>
-}
-
-type ExtraEuResolver = (args: ExtraEuArgs) => Promise<ExtraEuShippingResolution | null>
+type ExtraEuResolver = (args: ResolveExtraEuShippingArgs) => Promise<ExtraEuShippingOutcome>
 
 const STOREFRONT_URL_FALLBACK = 'https://thefoolishbutcher.com'
 
@@ -86,6 +87,12 @@ const REFUSAL_MESSAGES: Record<ReorderCode, string> = {
     'I prezzi di questo ordine sono cambiati: aggiungi di nuovo i prodotti al carrello per vedere il totale aggiornato.',
   spedizione_da_quotare:
     'Per questa destinazione calcoliamo la spedizione con lo sdoganamento incluso: scrivici e la quotiamo prima del pagamento.',
+  modalita_doganale_mancante:
+    'Per questa destinazione dazi e IVA all\'importazione si possono pagare in due modi, e questo ordine non lo dichiara: rifai l\'ordine dal carrello scegliendo come pagarli.',
+  uk_sotto_soglia_merce:
+    'Per il Regno Unito sotto £135 di merce non possiamo completare l\'ordine online: scrivici e troviamo insieme la strada.',
+  uk_rate_unavailable:
+    'Per questa destinazione non riusciamo a calcolare la spedizione: scrivici e la quotiamo prima del pagamento.',
   ordine_troppo_grande:
     "Questo ordine ha troppe righe per il riordino automatico: conviene rifare l'ordine dal carrello.",
   catalogo_non_disponibile: 'Catalogo temporaneamente non disponibile. Riprova tra poco.',
@@ -98,6 +105,9 @@ const REFUSAL_STATUS: Record<ReorderCode, number> = {
   righe_non_disponibili: 409,
   prezzo_cambiato: 409,
   spedizione_da_quotare: 409,
+  modalita_doganale_mancante: 409,
+  uk_sotto_soglia_merce: 409,
+  uk_rate_unavailable: 503,
   ordine_troppo_grande: 409,
   catalogo_non_disponibile: 503,
   dati_ordine_non_validi: 409,
@@ -177,7 +187,7 @@ export async function planReorder(args: {
   order: unknown
   sessionEmail: string
   fetchProduct?: CatalogProductFetcher
-  resolveExtraEu?: ExtraEuResolver
+  resolveExtraEuOutcome?: ExtraEuResolver
 }): Promise<ReorderPlan> {
   const { order, sessionEmail } = args
 
@@ -292,20 +302,59 @@ export async function planReorder(args: {
   let shippingCostCents: number
   let shippingMetadata: Record<string, string>
   if (getShippingZone(country) === 'EXTRA_EU') {
-    const resolveExtraEu = args.resolveExtraEu ?? resolveExtraEuShipping
-    let resolution: ExtraEuShippingResolution | null
+    // Regno Unito sotto £135: la regola e' fiscale, non doganale, e non dipende
+    // dalla modalita'. Il riordino e' il SECONDO scrittore di pagamenti: se il
+    // blocco vivesse solo nel checkout e nella quota, un ordine GB sotto soglia
+    // creato prima di oggi verrebbe riproposto e incassato, aggirando la regola.
+    // Il confronto si fa in GBP con un cambio dichiarato: senza cambio non si
+    // vende (`uk_rate_unavailable`), mai un tasso a memoria.
+    const ukCheck = checkUkImportRule({
+      countryCode: country,
+      goodsCents,
+      gbpPerEur: ukGbpPerEurRate(),
+    })
+    if (ukCheck.status === 'refused') {
+      return refuse(ukCheck.code === 'uk_rate_unavailable' ? 'uk_rate_unavailable' : 'uk_sotto_soglia_merce')
+    }
+    const resolveExtraEu = args.resolveExtraEuOutcome ?? resolveExtraEuShippingOutcome
+    // La modalita' doganale VIENE DALL'ORDINE ORIGINALE: e' la scelta che il
+    // cliente ha gia' fatto. Non si indovina e non si lascia che il percorso
+    // prudenziale la sostituisca (una pratica DDP su un ordine DAP ci fa pagare
+    // i dazi al posto del cliente: ordine 31, Basilea, 47,72 contro 14,99).
+    const orderImportMode = parseImportMode(isRecord(order) ? order.importMode : null)
+    let outcome: ExtraEuShippingOutcome
     try {
-      resolution = await resolveExtraEu({
+      outcome = await resolveExtraEu({
         countryCode: country,
         goodsCents,
         destination: { zip: customer.postalCode, city: customer.city },
         items: normalizedItems.map((item) => ({ sku: item.sku, quantity: item.quantity })),
+        importMode: orderImportMode ?? undefined,
       })
     } catch {
-      resolution = null
+      outcome = { status: 'no_price_base' }
     }
-    if (!resolution) {
+    // Due modalita' acquistabili e questo ordine non ne dichiara una (ordine
+    // creato prima della scelta, o modalita' non piu' quotabile): il riordino
+    // non puo' riproporre una scelta che non conosce. Motivo dedicato: non e'
+    // «destinazione da quotare», e' «l'ordine non lo dice».
+    if (
+      outcome.status === 'import_mode_required'
+      || outcome.status === 'import_mode_unknown'
+      || outcome.status === 'import_mode_unavailable'
+    ) {
+      return refuse('modalita_doganale_mancante')
+    }
+    if (outcome.status !== 'ok') {
       return refuse('spedizione_da_quotare')
+    }
+    const resolution = outcome.resolution
+    // Il prezzo incassato deve appartenere alla modalita' che l'ordine
+    // dichiarava: se il servizio non la espone piu' (percorso a una sola
+    // opzione, DDP), cambiarla in silenzio significherebbe vendere un prodotto
+    // doganale diverso da quello che il cliente ha scelto.
+    if (orderImportMode !== null && resolution.mode !== orderImportMode) {
+      return refuse('modalita_doganale_mancante')
     }
     shippingCostCents = resolution.costCents
     shippingMetadata = buildExtraEuShippingMetadata(resolution)
@@ -417,6 +466,7 @@ export async function handleReorder(args: {
   sessionEmail: string
   findOrder?: (orderNumber: string, email: string) => Promise<unknown | null>
   fetchProduct?: CatalogProductFetcher
+  resolveExtraEuOutcome?: ExtraEuResolver
   createCheckoutSession?: (params: Record<string, unknown>) => Promise<{ url: string | null }>
 }): Promise<NextResponse> {
   if (!args.sessionEmail) {
@@ -455,6 +505,7 @@ export async function handleReorder(args: {
     order,
     sessionEmail: args.sessionEmail,
     fetchProduct: args.fetchProduct,
+    resolveExtraEuOutcome: args.resolveExtraEuOutcome,
   })
   if (plan.status === 'refused') {
     return refusalResponse(plan)

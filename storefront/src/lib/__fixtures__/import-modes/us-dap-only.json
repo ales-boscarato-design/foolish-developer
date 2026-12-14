@@ -1,0 +1,37 @@
+{
+  "status": "ok",
+  "goods_value": 99.0,
+  "parcel": {
+    "weight": 1.0,
+    "width": 20,
+    "height": 10,
+    "length": 30,
+    "packages": 1
+  },
+  "modes": [
+    {
+      "mode": "dap",
+      "available": true,
+      "price_cents": 5354,
+      "carrier": "Poste Italiane",
+      "components": {
+        "transport_cents": 4982,
+        "insurance_cents": 372
+      },
+      "reason": null
+    },
+    {
+      "mode": "ddp",
+      "available": false,
+      "price_cents": null,
+      "carrier": null,
+      "components": null,
+      "reason": "quote_incomplete"
+    }
+  ],
+  "services": [],
+  "cheapest": null,
+  "quoted_at": 1796150000.0,
+  "expires_at": 1796150900.0,
+  "cache": "miss"
+}

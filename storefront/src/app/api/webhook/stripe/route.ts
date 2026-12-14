@@ -6,7 +6,7 @@ import { createCustomerOffer } from '@/lib/account-db'
 import { sendWelcomeEmail, countryToLocale } from '@/lib/resend'
 import { notifyNanobot } from '@/lib/nanobot'
 import { resolvePrintfulShipping } from '@/lib/printful-shipping'
-import { createOrderInCMSWithRetry, getSessionOrderRef, OrderReferenceUnresolvedError } from '@/lib/stripe-orders'
+import { createOrderInCMSWithRetry, getSessionOrderRef, ImportModeMissingError, OrderReferenceUnresolvedError } from '@/lib/stripe-orders'
 import {
   AffiliateAttributionError,
   attributePaidCheckout,
@@ -24,6 +24,7 @@ import {
   resolveRenewalPaymentIntent,
   shouldRetrieveExpandedPayments,
 } from '@/lib/renewal-payment-intent'
+import { sendPurchaseForSession } from '@/lib/meta-purchase'
 import { readCheckoutItemsMetadata } from '@/lib/checkout-items-metadata'
 
 /**
@@ -388,6 +389,30 @@ export async function POST(req: NextRequest) {
       // quarantena silenziosa: nessun ordine creato, log riconoscibile, e una
       // risposta NON-2xx cosi' l'evento resta visibile (Stripe lo riprova e la
       // dashboard degli webhook falliti lo mostra).
+      if (err instanceof ImportModeMissingError) {
+        console.error(`[webhook] ORDER IMPORT MODE UNRESOLVED code=${err.code} reason=${err.reason} session=${session.id}: nessun ordine creato.`)
+        try {
+          await notifyNanobot('/hooks/foolish-storefront-order', {
+            source: 'storefront',
+            stripeSessionId: session.id,
+            externalRef: declaredOrderRef,
+            amount: (session.amount_total ?? 0) / 100,
+            currency: session.currency?.toUpperCase(),
+            customerEmail: session.customer_email,
+            customerName: session.metadata?.customer_name,
+            itemsJson: notifiableItemsJson(session),
+            cmsError,
+            code: err.code,
+          })
+        } catch (notifyError) {
+          console.error(`[webhook] emergency notification FAILED ${session.id}:`, notifyError)
+        }
+        return NextResponse.json(
+          { error: 'import_mode_missing', code: err.code, stripeSessionId: session.id },
+          { status: 503 },
+        )
+      }
+
       if (err instanceof OrderReferenceUnresolvedError) {
         console.error(`[webhook] ORDER REF UNRESOLVED code=${err.code} session=${session.id}: nessun order_ref nei metadata e nessun ordine per questa sessione. Nessun ordine creato.`)
         try {
@@ -461,6 +486,24 @@ export async function POST(req: NextRequest) {
       } catch (notifyError) {
         console.error(`[webhook] affiliate attribution alert FAILED ${persistedOrderRef}:`, notifyError)
       }
+    }
+
+    // Meta Conversions API — evento `Purchase` server-side, con lo stesso
+    // `event_id` che manda il pixel sulla pagina di ringraziamento.
+    // Best-effort come l'attribuzione affiliate: senza consenso marketing la
+    // funzione esce subito (`skipped: consent_denied`) e, se le credenziali non
+    // sono configurate, salta. Un guasto di Meta non deve mai far ritentare a
+    // Stripe un pagamento gia' incassato, quindi qui si logga e si prosegue.
+    try {
+      const metaResult = await sendPurchaseForSession({
+        session,
+        orderRef: persistedOrderRef,
+      })
+      const suffix = metaResult.reason ? ` (${metaResult.reason})` : ''
+      const error = metaResult.error ? ` ${metaResult.error}` : ''
+      console.log(`[webhook] meta capi purchase ${persistedOrderRef}: ${metaResult.status}${suffix}${error}`)
+    } catch (err) {
+      console.error(`[webhook] meta capi purchase FAILED ${persistedOrderRef}:`, err)
     }
 
     // Upsert cliente in Payload CMS customers

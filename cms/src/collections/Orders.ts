@@ -1070,6 +1070,25 @@ export const Orders: CollectionConfig = {
       ],
     },
 
+    // ── Modalita' doganale (extra-UE) ──────────────────────────────
+    // Scelta del cliente fra DAP (dazi e IVA pagati da lui alla consegna) e DDP
+    // (inclusi nel prezzo). `null` = ordine non extra-UE o storico: non si
+    // inventa una modalita' che nessuno ha scelto.
+    {
+      name: 'importMode',
+      type: 'select',
+      label: 'Modalita\' doganale (extra-UE)',
+      options: [
+        { label: 'DAP — dazi e IVA all\'importazione pagati dal destinatario alla consegna', value: 'dap' },
+        { label: 'DDP — dazi e IVA all\'importazione inclusi nel prezzo', value: 'ddp' },
+      ],
+      admin: {
+        description: 'Per le spedizioni extra-UE: DAP = la pratica NON deve includere una fattura doganale pagata da noi; DDP = fattura doganale di checkout. Vuoto sugli ordini IT/UE e storici.',
+      },
+      validate: (value: unknown) =>
+        value == null || value === 'dap' || value === 'ddp' || 'Modalita\' doganale non valida (dap | ddp)',
+    },
+
     // ── Prodotti ordinati ─────────────────────────────────────────
     {
       name: 'lineItems',

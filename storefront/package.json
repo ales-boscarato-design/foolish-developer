@@ -33,6 +33,7 @@
     "test:affiliate-attribution": "tsx --test src/lib/affiliate-attribution.test.ts",
     "test:checkout-i18n": "tsx --test src/lib/checkout-i18n.test.ts",
     "test:landed-cost": "tsx --test src/lib/landed-cost.test.ts",
+    "test:landed-cost-modes": "tsx --test src/lib/landed-cost.modes.test.ts src/app/api/checkout-import-mode.test.ts",
     "test:landed-cost-display": "tsx --test src/lib/landed-cost-display.test.ts",
     "test:spedizione-quote": "tsx --test src/app/api/spedizione/quote/route.test.ts",
     "test:pwa-push-logout": "tsx --test src/lib/pwa-push-logout.test.ts",
@@ -54,7 +55,12 @@
     "test:product-detail": "tsx --test src/components/ProductDetail.test.tsx",
     "test:promo-bar": "tsx --test src/lib/promo-bar.test.ts",
     "test:nav": "tsx --test src/lib/nav-links.test.ts",
-    "test:magic-link": "tsx --test src/app/api/account/magic-link/route.test.ts"
+    "test:magic-link": "tsx --test src/app/api/account/magic-link/route.test.ts",
+    "test:infinity-i18n": "tsx --test src/lib/infinity-i18n.test.ts",
+    "test:meta-capi": "tsx --test src/lib/meta-capi.test.ts",
+    "test:meta-consent": "tsx --test src/lib/meta-consent.test.ts src/lib/meta-pixel-client.test.ts",
+    "test:meta-purchase": "tsx --test src/lib/meta-purchase.test.ts",
+    "test:chat": "tsx --test src/lib/support-kb.test.ts src/lib/chat-policy.test.ts src/app/api/chat/route.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.4",

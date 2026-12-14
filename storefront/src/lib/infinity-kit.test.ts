@@ -7,7 +7,7 @@ import {
   INFINITY_LEGACY_FINISHES,
   INFINITY_PARTS,
   INFINITY_PART_CATALOG,
-  infinityDeliveryPromise,
+  infinityDeliveryDays,
   infinityFormatPrice,
   infinityPartSelection,
   infinityPartSku,
@@ -178,15 +178,15 @@ test('una finitura di un ricambio mancante o a prezzo diverso esclude la riga', 
 })
 
 test('i tempi per l’Italia sono composti dai giorni del prodotto e dal margine del checkout', () => {
-  assert.equal(
-    infinityDeliveryPromise({ madeToOrder: true, productionDays: 2 }),
-    '2 giorni lavorativi di produzione + 2 giorni lavorativi stimati per la consegna in Italia. La data esatta si calcola al checkout in base alla destinazione.',
+  assert.deepEqual(
+    infinityDeliveryDays({ madeToOrder: true, productionDays: 2 }),
+    { productionDays: 2, transitDays: 2 },
   )
   // Senza produzione su ordinazione o con giorni invalidi non si promette nulla.
-  assert.equal(infinityDeliveryPromise({ madeToOrder: false, productionDays: 2 }), null)
-  assert.equal(infinityDeliveryPromise({ madeToOrder: true }), null)
-  assert.equal(infinityDeliveryPromise({ madeToOrder: true, productionDays: 0 }), null)
-  assert.equal(infinityDeliveryPromise({ madeToOrder: true, productionDays: 2.5 }), null)
+  assert.equal(infinityDeliveryDays({ madeToOrder: false, productionDays: 2 }), null)
+  assert.equal(infinityDeliveryDays({ madeToOrder: true }), null)
+  assert.equal(infinityDeliveryDays({ madeToOrder: true, productionDays: 0 }), null)
+  assert.equal(infinityDeliveryDays({ madeToOrder: true, productionDays: 2.5 }), null)
 })
 
 test('ricambi senza prezzo, esauriti o con prezzo malformato non sono esposti', () => {

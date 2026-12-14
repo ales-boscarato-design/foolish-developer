@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next'
 import createNextIntlPlugin from 'next-intl/plugin'
+import { INFINITY_LANDING_PATH, INFINITY_PRODUCT_SLUG, productCardHref } from './src/lib/infinity-route'
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts')
 const umamiUrl = process.env.NEXT_PUBLIC_UMAMI_URL ?? 'https://umami-production-1ebb.up.railway.app'
@@ -18,12 +19,16 @@ const securityHeaders = [
     key: 'Content-Security-Policy',
     value: [
       "default-src 'self'",
-      `script-src 'self' 'unsafe-inline' https://js.stripe.com ${umamiUrl}`,
+      // `connect.facebook.net` serve il pixel Meta (fbevents.js) e parte SOLO
+      // dopo il consenso marketing: senza consenso il tag non viene emesso e
+      // questa voce resta inutilizzata. `www.facebook.com` riceve i beacon
+      // `/tr/` come immagine e come fetch.
+      `script-src 'self' 'unsafe-inline' https://js.stripe.com https://connect.facebook.net ${umamiUrl}`,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://*.stripe.com https://*.railway.app",
+      "img-src 'self' data: blob: https://*.stripe.com https://*.railway.app https://www.facebook.com https://connect.facebook.net",
       "font-src 'self'",
       "frame-src https://js.stripe.com https://hooks.stripe.com",
-      `connect-src 'self' https://api.stripe.com https://t.me ${umamiUrl}`,
+      `connect-src 'self' https://api.stripe.com https://t.me https://www.facebook.com https://connect.facebook.net ${umamiUrl}`,
     ].join('; '),
   },
 ]
@@ -44,6 +49,16 @@ const nextConfig: NextConfig = {
     ],
   },
   async redirects() {
+    // Keep saved links and campaign query strings, but let the landing handle all purchases.
+    // Temporary while Infinity uses the configurator as its only sales page.
+    const infinityRedirects = [
+      { source: `/prodotto/${INFINITY_PRODUCT_SLUG}`, destination: INFINITY_LANDING_PATH, permanent: false },
+      ...LOCALES.map((locale) => ({
+        source: `/${locale}/prodotto/${INFINITY_PRODUCT_SLUG}`,
+        destination: productCardHref(INFINITY_PRODUCT_SLUG, locale),
+        permanent: false,
+      })),
+    ]
     // Il mondo SEBO non e' piu' un ingresso del sito: il laboratorio del Pellaio e' l'unico.
     // Un redirect esplicito per lingua (niente pattern generici), 301 come chiesto: con
     // `permanent: true` Next servirebbe 308, quindi lo status e' dichiarato.
@@ -117,7 +132,7 @@ const nextConfig: NextConfig = {
       },
     ])
 
-    return [...seboRedirects, ...frankRedirects, ...legacyRedirects, ...productCategoryRedirects]
+    return [...seboRedirects, ...infinityRedirects, ...frankRedirects, ...legacyRedirects, ...productCategoryRedirects]
   },
   async headers() {
     return [
