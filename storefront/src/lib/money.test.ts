@@ -140,19 +140,6 @@ test('i call-site monetari preservano posizione e spazio del simbolo rispetto a 
     'src/components/SubscriptionRoadmap.tsx': [
       '€{formatMoney(locale, phase.productPrice + phase.shippingPrice)} {labels.perMonth}',
     ],
-    'src/app/(customer-app)/account/(protected)/abbonamento/page.tsx': [
-      "{t('subscription_cycle')} {currentCycle} · {t('subscription_current_price')} €{formatMoney(locale, benefit.total)}",
-    ],
-    'src/app/(customer-app)/account/(protected)/file/page.tsx': [
-      '<div style={{ fontSize: \'10px\', color: \'#555\' }}>€{formatMoney(locale, item.product_price)}</div>',
-    ],
-    'src/app/(customer-app)/account/(protected)/offerta/page.tsx': [
-      '€{formatMoney(locale, product.basePrice * (1 - offer.discount_percent / 100))}',
-      '€{formatMoney(locale, product.basePrice)}',
-    ],
-    'src/app/(customer-app)/account/(protected)/ordini/page.tsx': [
-      "{lineItems.map(i => i.name).join(', ')} · €{order.total == null ? '' : formatMoney(locale, order.total as number)}\n",
-    ],
     'src/emails/abandoned-cart.tsx': [
       '€{formatMoney(locale, item.price * item.quantity)}</span>',
     ],
@@ -196,45 +183,18 @@ test('i call-site monetari preservano posizione e spazio del simbolo rispetto a 
   }
 })
 
-test('gli ordini mantengono il prefisso euro anche senza totale e formattano importi per lingua', () => {
-  const ordersPage = fs.readFileSync(
-    path.join(process.cwd(), 'src/app/(customer-app)/account/(protected)/ordini/page.tsx'),
-    'utf8',
-  )
-  assert.ok(
-    ordersPage.includes("· €{order.total == null ? '' : formatMoney(locale, order.total as number)}"),
-    'il simbolo euro resta fuori dalla condizione sul totale',
-  )
-
-  const renderTotal = (locale: string, total: number | null | undefined) =>
-    `€${total == null ? '' : formatMoney(locale, total)}`
-
-  assert.equal(renderTotal('fr', null), '€')
-  assert.equal(renderTotal('fr', undefined), '€')
-  assert.equal(renderTotal('fr', 0), '€0,00')
-  assert.equal(renderTotal('fr', 106.65), '€106,65')
-  assert.equal(renderTotal('en', null), '€')
-  assert.equal(renderTotal('en', undefined), '€')
-  assert.equal(renderTotal('en', 0), '€0.00')
-  assert.equal(renderTotal('en', 106.65), '€106.65')
-})
-
 test('i consumatori UI monetari usano money.ts e il locale effettivo', () => {
   const sources = [
     'src/components/ProductCard.tsx',
     'src/components/ProductDetail.tsx',
     'src/components/SubscriptionRoadmap.tsx',
-    'src/app/(customer-app)/account/(protected)/file/page.tsx',
-    'src/app/(customer-app)/account/(protected)/offerta/page.tsx',
-    'src/app/(customer-app)/account/(protected)/ordini/page.tsx',
-    'src/app/(customer-app)/account/(protected)/abbonamento/page.tsx',
     'src/lib/subscription-renewal-zone-alert.ts',
   ]
   for (const sourcePath of sources) {
     const source = fs.readFileSync(path.join(process.cwd(), sourcePath), 'utf8')
     assert.match(source, /from ['"].*\/money['"]/, `${sourcePath} deve usare money.ts`)
   }
-  for (const sourcePath of sources.slice(0, 7)) {
+  for (const sourcePath of sources.slice(0, 3)) {
     const source = fs.readFileSync(path.join(process.cwd(), sourcePath), 'utf8')
     assert.match(source, /format(?:Euro|Money)\(locale,/, `${sourcePath} deve formattare nel locale effettivo`)
   }
@@ -880,9 +840,6 @@ test('ogni frase di soldi ha il simbolo una volta sola', () => {
 // shipping.ts = arrotondamento anti-sottostima;
 // shipping.test.ts = asserzione numerica, non display.
 const TO_FIXED_ALLOWLIST: Record<string, string[]> = {
-  'src/app/(customer-app)/account/(protected)/file/page.tsx': [
-    'const sizeMb = file.file?.filesize ? (file.file.filesize / 1024 / 1024).toFixed(1) : null',
-  ],
   'src/app/[locale]/prodotto/[slug]/page.tsx': [
     "price: lowestPrice.toFixed(2),",
     'ratingValue: reviewSummary.average.toFixed(1),',

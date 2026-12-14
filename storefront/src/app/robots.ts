@@ -10,7 +10,6 @@ export default function robots(): MetadataRoute.Robots {
         allow: '/',
         disallow: [
           '/api/',
-          '/account/',
           '/checkout/',
           '/grazie/',
           // Legacy Shopify paths

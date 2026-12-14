@@ -1,53 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { WishlistItem } from './account-db'
-
-const makeWishlistItem = (slug: string): WishlistItem => ({
-  id: slug,
-  product_slug: slug,
-  product_name: `Saved ${slug}`,
-  product_price: 10,
-  saved_at: new Date('2026-01-01T00:00:00Z'),
-  notified_at: null,
-})
-
-test('wishlist verifies current visibility; keeps inactive listed items and saved rows unchanged', async () => {
-  const originalFetch = globalThis.fetch
-  const originalUrl = process.env.PAYLOAD_PUBLIC_URL
-  process.env.PAYLOAD_PUBLIC_URL = 'http://cms.test'
-  const wishlist = [makeWishlistItem('retired'), makeWishlistItem('inactive-listed')]
-  let requestedUrl: URL | undefined
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    requestedUrl = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
-    return Response.json({ docs: [
-      { slug: 'retired', unlisted: true, active: true },
-      { slug: 'inactive-listed', unlisted: false, active: false },
-    ] })
-  }) as typeof fetch
-  try {
-    const { getVisibleWishlistItems } = await import('./account-wishlist-visibility')
-    const visible = await getVisibleWishlistItems(wishlist)
-    assert.deepEqual(visible.map((item) => item.product_slug), ['inactive-listed'])
-    assert.equal(requestedUrl?.searchParams.get('where[slug][in]'), 'retired,inactive-listed')
-    assert.equal(requestedUrl?.searchParams.get('where[unlisted][not_equals]'), 'true')
-    assert.deepEqual(wishlist.map((item) => item.product_slug), ['retired', 'inactive-listed'])
-  } finally {
-    globalThis.fetch = originalFetch
-    if (originalUrl === undefined) delete process.env.PAYLOAD_PUBLIC_URL
-    else process.env.PAYLOAD_PUBLIC_URL = originalUrl
-  }
-})
-
-test('wishlist fails closed when CMS visibility cannot be verified', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = (async () => new Response('offline', { status: 503 })) as typeof fetch
-  try {
-    const { getVisibleWishlistItems } = await import('./account-wishlist-visibility')
-    assert.deepEqual(await getVisibleWishlistItems([makeWishlistItem('saved')]), [])
-  } finally {
-    globalThis.fetch = originalFetch
-  }
-})
 
 test('review-visible products paginate Payload docs until the active reviewed product is included', async () => {
   const originalFetch = globalThis.fetch

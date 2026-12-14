@@ -132,7 +132,14 @@ const nextConfig: NextConfig = {
       },
     ])
 
-    return [...seboRedirects, ...infinityRedirects, ...frankRedirects, ...legacyRedirects, ...productCategoryRedirects]
+    // Area personale e magic link ritirati il 14/12/2026: i vecchi link
+    // (email, segnalibri) tornano alla home invece di dare 404.
+    const accountRedirects = [
+      { source: '/account', destination: '/', permanent: false },
+      { source: '/account/:path*', destination: '/', permanent: false },
+    ]
+
+    return [...seboRedirects, ...infinityRedirects, ...frankRedirects, ...legacyRedirects, ...productCategoryRedirects, ...accountRedirects]
   },
   async headers() {
     return [

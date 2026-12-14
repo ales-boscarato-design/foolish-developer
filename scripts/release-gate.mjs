@@ -52,14 +52,11 @@ export const MONEY_PATH_READERS = [
 
 export const MONEY_PATH_WRITER = 'storefront/src/lib/promo.ts'
 export const CHECKOUT_ROUTE = 'storefront/src/app/api/stripe/checkout/route.ts'
-export const REORDER_ROUTE = 'storefront/src/app/api/account/reorder/[orderId]/route.ts'
-/** Il modulo che decide il prezzo e i metadata del riordino. */
-export const REORDER_MODULE = 'storefront/src/lib/reorder.ts'
-/** Il builder condiviso dei metadata di spedizione (checkout e riordino). */
+/** Il builder condiviso dei metadata di spedizione. */
 export const CHECKOUT_SESSION_BUILDER = 'storefront/src/lib/checkout-session.ts'
 /** La rotta che quota la spedizione extra-UE: e' una porta verso il pagamento. */
 export const UK_IMPORT_RULE_QUOTE_ROUTE = 'storefront/src/app/api/spedizione/quote/route.ts'
-export const MONEY_METADATA_WRITER_ROUTES = [CHECKOUT_ROUTE, REORDER_ROUTE]
+export const MONEY_METADATA_WRITER_ROUTES = [CHECKOUT_ROUTE]
 
 // La sessione dell'ABBONAMENTO e' creata con `subscription_data.metadata`: non e' il
 // contratto dell'ordine e non scrive i metadata monetari letti dal webhook. E' elencata
@@ -712,16 +709,8 @@ function checkLockfiles() {
  * l'errore si vede solo sulla pratica di spedizione — dove paghiamo i dazi al
  * posto del cliente (ordine 31, Basilea: 47,72 contro 14,99 incassati).
  */
-export function compareImportModePlumbing(reorderSource, metadataSource) {
+export function compareImportModePlumbing(metadataSource) {
   const problems = []
-  const reorderPins = [
-    ['lettura della modalita` dall\'ordine', 'const orderImportMode = parseImportMode(isRecord(order) ? order.importMode : null)'],
-    ['passaggio della modalita` al resolver', 'importMode: orderImportMode ?? undefined,'],
-    ['rifiuto dedicato quando l\'ordine non la dichiara', "return refuse('modalita_doganale_mancante')"],
-  ]
-  for (const [label, needle] of reorderPins) {
-    if (!reorderSource.includes(needle)) problems.push(`reorder.ts: manca ${label}`)
-  }
   if (!metadataSource.includes('if (resolution.modeChosen !== true)')) {
     problems.push('checkout-session.ts: i metadata accettano una modalita` non scelta')
   }
@@ -729,7 +718,7 @@ export function compareImportModePlumbing(reorderSource, metadataSource) {
 }
 
 function checkImportModePlumbing() {
-  const problems = compareImportModePlumbing(read(REORDER_MODULE), read(CHECKOUT_SESSION_BUILDER))
+  const problems = compareImportModePlumbing(read(CHECKOUT_SESSION_BUILDER))
   return problems.length === 0 ? true : problems.join(' | ')
 }
 
@@ -748,15 +737,11 @@ export function compareUkImportRuleWriters(sources) {
   const writers = [
     ['checkout', sources.checkout],
     ['rotta della quota', sources.quote],
-    ['riordino', sources.reorder],
   ]
   for (const [label, source] of writers) {
     if (typeof source !== 'string' || !source.includes('checkUkImportRule({')) {
       problems.push(`${label}: non applica la regola fiscale UK (checkUkImportRule)`)
     }
-  }
-  if (typeof sources.reorder === 'string' && !sources.reorder.includes("'uk_sotto_soglia_merce'")) {
-    problems.push('riordino: manca il motivo dedicato per il Regno Unito sotto soglia')
   }
   return problems
 }
@@ -765,7 +750,6 @@ function checkUkImportRuleWriters() {
   const problems = compareUkImportRuleWriters({
     checkout: read(CHECKOUT_ROUTE),
     quote: read(UK_IMPORT_RULE_QUOTE_ROUTE),
-    reorder: read(REORDER_MODULE),
   })
   return problems.length === 0 ? true : problems.join(' | ')
 }
@@ -777,8 +761,8 @@ function main() {
     runCheck('contratto push:false su Payload', checkPushContract),
     runCheck('parita` chiavi i18n (5 lingue)', checkI18nParity),
     runCheck('metadata checkout -> percorsi soldi', checkMoneyMetadataContract),
-    runCheck('riordino: metadata monetari con la funzione condivisa', checkMoneyMetadataWriters),
-    runCheck('riordino: modalita` doganale dall\'ordine, metadata senza modalita` non scelta', checkImportModePlumbing),
+    runCheck('checkout: metadata monetari con la funzione condivisa', checkMoneyMetadataWriters),
+    runCheck('checkout: metadata senza modalita` di import non scelta', checkImportModePlumbing),
     runCheck('regola fiscale UK (<= £135) su ogni porta verso il pagamento', checkUkImportRuleWriters),
     runCheck('tipi CMS rigenerati col cambio schema', checkGeneratedTypes),
     runCheck('nessun deploy/migration nei workflow', checkNoDeployInWorkflows),

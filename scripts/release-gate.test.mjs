@@ -15,8 +15,6 @@ import {
   MONEY_PATH_READERS,
   MONEY_PATH_WRITER,
   CHECKOUT_ROUTE,
-  REORDER_ROUTE,
-  REORDER_MODULE,
   CHECKOUT_SESSION_BUILDER,
   UK_IMPORT_RULE_QUOTE_ROUTE,
   MONEY_METADATA_WRITER_ROUTES,
@@ -208,7 +206,7 @@ test('contratto metadata rispettato non produce problemi', () => {
   )
 })
 
-// --------------------------- scrittori di metadata monetari (riordino incluso)
+// --------------------------- scrittori di metadata monetari
 
 const SUBSCRIBE_ROUTE = 'storefront/src/app/api/subscribe/checkout/route.ts'
 
@@ -216,28 +214,22 @@ const NOMINAL_SOURCES = {
   [CHECKOUT_ROUTE]:
     "const metadata = buildCheckoutMetadata({ orderRef })\n"
     + "await stripe.checkout.sessions.create({ mode: 'payment', metadata })",
-  // La rotta e' sottile: la chiamata vera vive nel modulo che importa.
-  [REORDER_ROUTE]:
-    "return handleReorder({ orderId, sessionEmail })\n"
-    + "// storefront/src/lib/reorder.ts\n"
-    + "const metadata = buildCheckoutMetadata({ orderRef })\n"
-    + "await stripe.checkout.sessions.create({ mode: 'payment', metadata })",
   [SUBSCRIBE_ROUTE]:
     "await stripe.checkout.sessions.create({ mode: 'subscription', subscription_data: { metadata } })",
 }
 
 const NOMINAL_FILES = Object.entries(NOMINAL_SOURCES).map(([path, content]) => ({ path, content }))
 
-test('(i) una lista che perde la rotta di riordino e` rossa e nomina la rotta', () => {
+test('(i) una lista che perde la rotta di checkout e` rossa e nomina la rotta', () => {
   const creators = findCheckoutSessionCreators(NOMINAL_FILES)
-  assert.ok(creators.includes(REORDER_ROUTE), 'il caso sintetico deve contenere la rotta di riordino')
+  assert.ok(creators.includes(CHECKOUT_ROUTE), 'il caso sintetico deve contenere la rotta di checkout')
 
   // La rotta esiste ancora: e' solo sparita dalla lista dichiarata. Il gate non
   // deve diventare verde per omissione.
-  const problems = compareMoneyMetadataWriters(creators, [CHECKOUT_ROUTE], NOMINAL_SOURCES)
+  const problems = compareMoneyMetadataWriters(creators, [], NOMINAL_SOURCES)
   assert.ok(
-    problems.some((problem) => problem.includes(REORDER_ROUTE)),
-    `nessun problema nomina ${REORDER_ROUTE}: ${problems.join(' | ')}`,
+    problems.some((problem) => problem.includes(CHECKOUT_ROUTE)),
+    `nessun problema nomina ${CHECKOUT_ROUTE}: ${problems.join(' | ')}`,
   )
 })
 
@@ -248,7 +240,7 @@ test('(ii) una rotta che scrive metadata a mano invece di buildCheckoutMetadata 
   // verde: il test deve fallire se il controllo torna vacuo.
   const sources = {
     ...NOMINAL_SOURCES,
-    [REORDER_ROUTE]:
+    [CHECKOUT_ROUTE]:
       "await stripe.checkout.sessions.create({ metadata: { order_ref: 'FOOLISH-1' } })\n"
       + read(MONEY_PATH_WRITER),
   }
@@ -257,7 +249,7 @@ test('(ii) una rotta che scrive metadata a mano invece di buildCheckoutMetadata 
   )
   const problems = compareMoneyMetadataWriters(creators, MONEY_METADATA_WRITER_ROUTES, sources)
   assert.ok(
-    problems.some((problem) => problem.includes(REORDER_ROUTE) && /buildCheckoutMetadata/.test(problem)),
+    problems.some((problem) => problem.includes(CHECKOUT_ROUTE) && /buildCheckoutMetadata/.test(problem)),
     `nessun problema di metadata a mano: ${problems.join(' | ')}`,
   )
 })
@@ -265,7 +257,7 @@ test('(ii) una rotta che scrive metadata a mano invece di buildCheckoutMetadata 
 test('(v) una rotta che chiama davvero buildCheckoutMetadata({...}) resta verde con la definizione fra le sorgenti', () => {
   const sources = {
     ...NOMINAL_SOURCES,
-    [REORDER_ROUTE]:
+    [CHECKOUT_ROUTE]:
       "const metadata = buildCheckoutMetadata({ orderRef, customer, chargedProductLines })\n"
       + "await stripe.checkout.sessions.create({ mode: 'payment', metadata })\n"
       + read(MONEY_PATH_WRITER),
@@ -279,7 +271,7 @@ test('(v) una rotta che chiama davvero buildCheckoutMetadata({...}) resta verde 
   )
 })
 
-test('(iii) caso nominale: checkout e riordino dichiarati sono verdi', () => {
+test('(iii) caso nominale: checkout dichiarato e` verde', () => {
   const creators = findCheckoutSessionCreators(NOMINAL_FILES)
   assert.deepEqual(
     compareMoneyMetadataWriters(creators, MONEY_METADATA_WRITER_ROUTES, NOMINAL_SOURCES),
@@ -298,80 +290,29 @@ test('(iv) la rotta esclusa dell abbonamento non produce problemi', () => {
   )
 })
 
-test('nel repository la rotta di riordino fa parte degli scrittori dichiarati', () => {
-  assert.ok(MONEY_METADATA_WRITER_ROUTES.includes(REORDER_ROUTE))
-  assert.ok(fs.existsSync(path.join(repoRoot, REORDER_ROUTE)))
-})
 
-// --------------------- modalita` doganale del riordino e guardia dei metadata
 
-test('(v-bis) la modalita` doganale del riordino e la guardia dei metadata sono pinnate', () => {
-  const reorder = read(REORDER_MODULE)
+test('(v-bis) la guardia dei metadata e la regola fiscale UK restano pinnate', () => {
   const metadata = read(CHECKOUT_SESSION_BUILDER)
-  assert.deepEqual(compareImportModePlumbing(reorder, metadata), [])
+  assert.deepEqual(compareImportModePlumbing(metadata), [])
+  const mutated = metadata.replace('resolution.modeChosen !== true', 'false')
+  assert.notEqual(mutated, metadata, 'la mutazione non ha cambiato il sorgente')
+  assert.ok(compareImportModePlumbing(mutated).length > 0, 'la guardia resta verde con la mutazione')
 
-  // Ogni mutazione deve far rosso il controllo: un pin che resta verde su
-  // queste e` un timbro, non una guardia.
-  const cases = [
-    [
-      'lettura della modalita` dall\'ordine',
-      [reorder.replace("    const orderImportMode = parseImportMode(isRecord(order) ? order.importMode : null)\n", ''), metadata],
-    ],
-    [
-      'passaggio della modalita` al resolver',
-      [reorder.replace('        importMode: orderImportMode ?? undefined,\n', ''), metadata],
-    ],
-    [
-      'rifiuto dedicato',
-      [reorder.split("      return refuse('modalita_doganale_mancante')\n").join(''), metadata],
-    ],
-    [
-      'guardia dei metadata',
-      [reorder, metadata.replace('resolution.modeChosen !== true', 'false')],
-    ],
-  ]
-  for (const [label, [mutatedReorder, mutatedMetadata]] of cases) {
-    assert.ok(
-      mutatedReorder !== reorder || mutatedMetadata !== metadata,
-      `${label}: la mutazione non ha cambiato il sorgente (pin non piu' allineato al codice)`,
-    )
-    assert.ok(
-      compareImportModePlumbing(mutatedReorder, mutatedMetadata).length > 0,
-      `${label}: il controllo resta verde con la mutazione`,
-    )
-  }
-})
-
-// ---------------- regola fiscale UK su ogni porta verso il pagamento
-
-test('(v-ter) la regola fiscale UK e` pinnata su checkout, quota e riordino', () => {
   const sources = {
     checkout: read(CHECKOUT_ROUTE),
     quote: read(UK_IMPORT_RULE_QUOTE_ROUTE),
-    reorder: read(REORDER_MODULE),
   }
   assert.deepEqual(compareUkImportRuleWriters(sources), [])
-
-  // Il difetto che questo controllo chiude non stava in un percorso sbagliato:
-  // stava in un percorso che mancava (il riordino). Ogni rimozione deve far rosso.
-  const cases = [
-    ['checkout', { ...sources, checkout: sources.checkout.replace('checkUkImportRule({', 'checkUkRuleLegacy({') }, 'checkout: non applica'],
-    ['rotta della quota', { ...sources, quote: sources.quote.replace('checkUkImportRule({', 'checkUkRuleLegacy({') }, 'rotta della quota: non applica'],
-    ['riordino', { ...sources, reorder: sources.reorder.replace('checkUkImportRule({', 'checkUkRuleLegacy({') }, 'riordino: non applica'],
-    [
-      'motivo dedicato',
-      { ...sources, reorder: sources.reorder.replace(/'uk_sotto_soglia_merce'/g, "'spedizione_da_quotare'") },
-      'riordino: manca il motivo dedicato',
-    ],
-  ]
-  for (const [label, mutated, expected] of cases) {
-    assert.notDeepEqual(mutated, sources, `${label}: la mutazione non ha cambiato il sorgente (pin non piu' allineato al codice)`)
-    const problems = compareUkImportRuleWriters(mutated)
-    assert.ok(
-      problems.some((problem) => problem.includes(expected)),
-      `${label}: il controllo resta verde (o tace il punto) con la mutazione — ${problems.join(' | ')}`,
-    )
+  const legacy = {
+    ...sources,
+    checkout: sources.checkout.replace('checkUkImportRule({', 'checkUkRuleLegacy({'),
   }
+  assert.notEqual(legacy.checkout, sources.checkout, 'la mutazione non ha cambiato il sorgente')
+  assert.ok(
+    compareUkImportRuleWriters(legacy).some((problem) => problem.includes('checkout: non applica')),
+    'la regola fiscale UK resta verde con la mutazione',
+  )
 })
 
 test('le chiavi di metadata si estraggono da scritture dirette e condizionali', () => {

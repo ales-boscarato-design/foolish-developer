@@ -100,8 +100,6 @@ jobs:
           npm run test:items-metadata --silent
           npm run test:order-ref --silent
           npm run test:webhook-stripe --silent
-          npm run test:reorder --silent
-          npm run test:reorder-orders --silent
           npm run test:emails --silent
           npm run test:catalog --silent
           npm run test:infinity --silent
@@ -125,10 +123,7 @@ jobs:
           npm run test:affiliate-i18n --silent
           npm run test:affiliate-attribution --silent
           npm run test:pwa-push-endpoint --silent
-          npm run test:pwa-push-claim --silent
-          npm run test:pwa-push-logout --silent
           npm run test:sw --silent
-          npm run test:files-download --silent
           npm run test:cms-media-proxy --silent
           npm run test:laboratorio --silent
           npm run test:home-pellaio --silent
@@ -139,11 +134,9 @@ jobs:
           npm run test:security-secrets --silent
           npm run test:money --silent
           npm run test:unlisted --silent
-          npm run test:account-home-wishlist --silent
           npm run test:product-detail --silent
           npm run test:promo-bar --silent
           npm run test:nav --silent
-          npm run test:magic-link --silent
           npm run test:meta-capi --silent
           npm run test:meta-consent --silent
           npm run test:meta-purchase --silent
