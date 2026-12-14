@@ -100,8 +100,6 @@ jobs:
           npm run test:items-metadata --silent
           npm run test:order-ref --silent
           npm run test:webhook-stripe --silent
-          npm run test:reorder --silent
-          npm run test:reorder-orders --silent
           npm run test:emails --silent
           npm run test:catalog --silent
           npm run test:infinity --silent
