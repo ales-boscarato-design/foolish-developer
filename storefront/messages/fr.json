@@ -12,7 +12,6 @@
     "infinity": "FOOLISH INFINITY",
     "limited": "🔥 Premium",
     "contatti": "Contacts",
-    "account": "Compte",
     "laboratorio": "Laboratoire",
     "logoAlt": "The Foolish Butcher"
   },
@@ -331,22 +330,6 @@
     "dataSubjectRightsText": "En vertu du RGPD (art. 15–22), vous avez le droit d'accéder, de rectifier, d'effacer vos données, de vous opposer au traitement et de demander la portabilité. Écrivez à {email}.",
     "cookies": "Cookies",
     "cookiesText": "Ce site utilise des cookies techniques nécessaires au panier et à la session. Avec votre consentement, il utilise aussi le pixel Meta (Facebook et Instagram), qui nous indique quelles campagnes apportent des visites et des achats : ce sont les cookies « _fbp » et « _fbc » posés par le pixel, et votre choix est enregistré dans le cookie « foolish_consent ». Sans consentement, le pixel n'est pas chargé et aucun événement n'est envoyé à Meta. Vous pouvez accepter, refuser ou changer d'avis à tout moment via le lien « Cookies » en pied de page : à partir de ce moment nous n'envoyons plus d'événements, et le pixel ne se charge plus à la page suivante. Le site n'utilise aucun autre cookie de profilage tiers."
-  },
-  "account": {
-    "meta": "Vos commandes — The Foolish Butcher",
-    "title": "Vos commandes",
-    "intro": "Entrez votre numéro de commande pour vérifier l'état. Le numéro de commande vous a été envoyé par email après l'achat.",
-    "orderNumberLabel": "Numéro de commande",
-    "orderNumberPlaceholder": "ex. FOOLISH-1746364800000",
-    "emailLabel": "Email utilisé pour l'achat",
-    "emailPlaceholder": "email@example.com",
-    "search": "Rechercher",
-    "searching": "Recherche...",
-    "errorNotFound": "Commande introuvable. Vérifiez le numéro et l'email, ou contactez-nous.",
-    "orderFound": "Commande trouvée",
-    "viewDetails": "Voir les détails →",
-    "backToShop": "← Retour à la boutique",
-    "noOrders": "Aucune commande trouvée avec ces informations."
   },
   "ordine": {
     "meta": "Détail commande — The Foolish Butcher",

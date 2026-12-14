@@ -108,7 +108,7 @@ errors” or “application broken”.
 | Service | Schedule | Endpoint | Current state | Observed HTTP evidence |
 |---|---|---|---|---|
 | abandoned-cart | `*/15 * * * *` | `/api/cron/abandoned-cart` | SUCCESS/stopped | 7 × `200` |
-| pwa-invite | `*/15 * * * *` | `/api/cron/pwa-invite` | SUCCESS/stopped | 7 × `200` |
+| pwa-invite | `*/15 * * * *` | `/api/cron/pwa-invite` | ritirato 14/12/2026 (endpoint no-op) | — |
 | stripe-reconcile | `*/15 * * * *` | `/api/cron/stripe-reconcile` | SUCCESS/stopped | 7 × `200` |
 | push-sequences | `0 * * * *` | `/api/cron/push-sequences` | SUCCESS/stopped | 1 × `200` |
 | review-request | `0 * * * *` | `/api/cron/review-request` | SUCCESS/stopped | 1 × `200` |

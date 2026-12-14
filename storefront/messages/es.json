@@ -12,7 +12,6 @@
     "infinity": "FOOLISH INFINITY",
     "limited": "🔥 Premium",
     "contatti": "Contactos",
-    "account": "Cuenta",
     "laboratorio": "Laboratorio",
     "logoAlt": "The Foolish Butcher"
   },
@@ -331,22 +330,6 @@
     "dataSubjectRightsText": "En virtud del RGPD (arts. 15–22) tienes derecho a acceder, rectificar, borrar tus datos, oponerte al tratamiento y solicitar la portabilidad. Escribe a {email}.",
     "cookies": "Cookies",
     "cookiesText": "Este sitio utiliza cookies técnicas necesarias para el carrito y la sesión. Con tu consentimiento utiliza también el píxel de Meta (Facebook e Instagram), que nos dice qué campañas aportan visitas y compras: son las cookies «_fbp» y «_fbc» que instala el píxel, y tu elección se guarda en la cookie «foolish_consent». Sin consentimiento el píxel no se carga y no se envía ningún evento a Meta. Puedes aceptar, rechazar o cambiar tu elección en cualquier momento desde el enlace «Cookies» del pie de página: desde ese momento dejamos de enviar eventos y el píxel deja de cargarse en la página siguiente. El sitio no utiliza otras cookies de perfilado de terceros."
-  },
-  "account": {
-    "meta": "Tus pedidos — The Foolish Butcher",
-    "title": "Tus pedidos",
-    "intro": "Introduce tu número de pedido para consultar el estado. El número de pedido te fue enviado por email tras la compra.",
-    "orderNumberLabel": "Número de pedido",
-    "orderNumberPlaceholder": "ej. FOOLISH-1746364800000",
-    "emailLabel": "Email utilizado en la compra",
-    "emailPlaceholder": "email@ejemplo.com",
-    "search": "Buscar pedido",
-    "searching": "Buscando...",
-    "errorNotFound": "Pedido no encontrado. Verifica el número y el email, o contáctanos.",
-    "orderFound": "Pedido encontrado",
-    "viewDetails": "Ver detalles →",
-    "backToShop": "← Volver a la tienda",
-    "noOrders": "No se encontraron pedidos con estos datos."
   },
   "ordine": {
     "meta": "Detalle del pedido — The Foolish Butcher",
