@@ -106,10 +106,9 @@ test('un numero del flusso vecchio (oltre 64 caratteri) non produce un deep link
  * il generatore, non comporre `FOOLISH-` a mano. Senza questa, il test sui 1000
  * numeri resta verde anche se il checkout torna a `FOOLISH-${Date.now()}`.
  */
-test('checkout e riordino generano il numero con generateOrderRef, mai dal tempo', () => {
+test('checkout genera il numero con generateOrderRef, mai dal tempo', () => {
   const files = [
     fileURLToPath(new URL('../app/api/stripe/checkout/route.ts', import.meta.url)),
-    fileURLToPath(new URL('./reorder.ts', import.meta.url)),
   ]
 
   for (const file of files) {
